@@ -1,0 +1,295 @@
+{
+  "meta": {
+    "title": "Trading Strategies Research Catalog",
+    "compiled": "2026-07-16",
+    "disclaimer": "Educational research only. Not investment advice. Past performance does not guarantee future results.",
+    "version": "1.0.0"
+  },
+  "strategies": [
+    {
+      "id": "medallion-stat-arb",
+      "name": "Medallion-style short-horizon statistical arbitrage",
+      "category": "hedge_fund",
+      "subcategory": "quantitative",
+      "tier": "A",
+      "holding_period": "minutes_to_days",
+      "market_neutral": true,
+      "typical_returns": {
+        "gross_cagr_pct": 66,
+        "net_cagr_pct": 39,
+        "period": "1988-2018",
+        "example": "Renaissance Medallion"
+      },
+      "typical_sharpe": "exceptional_undisclosed_publicly",
+      "capacity": "very_low",
+      "availability": "closed_employee_only",
+      "edge_summary": "Tiny non-random inefficiencies traded at massive scale with rigorous scientific research process",
+      "key_risks": ["capacity", "model_decay", "unreplicable_without_infrastructure"],
+      "doc": "research/hedge-funds/medallion-stat-arb.md",
+      "tags": ["quant", "stat_arb", "hft", "renaissance"]
+    },
+    {
+      "id": "multi-strategy-platform",
+      "name": "Multi-strategy platform (pod shop)",
+      "category": "hedge_fund",
+      "subcategory": "multi_strategy",
+      "tier": "A",
+      "holding_period": "mixed",
+      "market_neutral": "low_net_by_design",
+      "typical_returns": {
+        "annual_pct_range": [10, 20],
+        "example_year": 2025,
+        "examples": {
+          "Point72": 17.5,
+          "Citadel_Wellington": 10.2,
+          "Millennium": 10.5,
+          "DE_Shaw_Composite": 18.5,
+          "AQR_Apex": 19.6
+        }
+      },
+      "capacity": "high",
+      "availability": "institutional_accredited",
+      "edge_summary": "Diversified pods under centralized risk produce consistent mid-teens returns",
+      "key_risks": ["crowding", "correlation_spikes", "high_fees"],
+      "doc": "research/hedge-funds/multi-strategy-platforms.md",
+      "tags": ["citadel", "millennium", "point72", "pods"]
+    },
+    {
+      "id": "global-macro",
+      "name": "Global macro",
+      "category": "hedge_fund",
+      "subcategory": "macro",
+      "tier": "A",
+      "holding_period": "days_to_months",
+      "market_neutral": false,
+      "typical_returns": {
+        "highly_variable": true,
+        "examples": {
+          "Bridgewater_Pure_Alpha_2025": 34,
+          "Paul_Tudor_Jones_long_term_cagr": 19.5
+        }
+      },
+      "capacity": "medium_high",
+      "availability": "institutional",
+      "edge_summary": "Regime and policy-driven cross-asset directional/relative-value trades",
+      "key_risks": ["high_dispersion", "crowded_consensus", "large_drawdowns"],
+      "doc": "research/hedge-funds/global-macro.md",
+      "tags": ["bridgewater", "tudor", "macro"]
+    },
+    {
+      "id": "long-short-equity",
+      "name": "Long/short equity",
+      "category": "hedge_fund",
+      "subcategory": "equity",
+      "tier": "B",
+      "holding_period": "days_to_months",
+      "market_neutral": "varies",
+      "typical_returns": {
+        "example_long_term_cagr_pct": 19.5,
+        "example": "Paul Tudor Jones flagship (reported)"
+      },
+      "capacity": "medium",
+      "edge_summary": "Long winners / short losers; momentum and selection alpha",
+      "key_risks": ["short_squeeze", "factor_crowding", "net_exposure_drift"],
+      "doc": "research/hedge-funds/long-short-equity.md",
+      "tags": ["equity", "momentum", "fundamental"]
+    },
+    {
+      "id": "merger-arbitrage",
+      "name": "Merger / risk arbitrage",
+      "category": "hedge_fund",
+      "subcategory": "event_driven",
+      "tier": "D",
+      "holding_period": "days_to_months",
+      "market_neutral": "mostly",
+      "typical_returns": {
+        "modern_cagr_note": "Often low-single-digits unlevered post-2009; historically higher; leveraged in funds"
+      },
+      "typical_sharpe": "attractive_vs_volatility",
+      "capacity": "medium",
+      "edge_summary": "Capture deal spread premium for bearing break risk",
+      "key_risks": ["deal_break", "regulatory", "crisis_correlation"],
+      "doc": "research/hedge-funds/merger-arbitrage.md",
+      "tags": ["event_driven", "mna", "relative_value"]
+    },
+    {
+      "id": "trend-following-cta",
+      "name": "Time-series momentum / CTA trend following",
+      "category": "quantitative",
+      "subcategory": "managed_futures",
+      "tier": "B",
+      "holding_period": "weeks_to_months",
+      "market_neutral": false,
+      "typical_returns": {
+        "industry_cagr_pct": 7.85,
+        "industry_period": "1987-2015",
+        "turtle_traders_note": "Group earned >$100M over ~4 years in 1980s experiment"
+      },
+      "typical_sharpe": {
+        "single_asset": 0.4,
+        "diversified_hypothetical": 1.4,
+        "industry_avg": 0.38
+      },
+      "capacity": "high",
+      "edge_summary": "Buy strength / sell weakness across futures; crisis diversification",
+      "key_risks": ["chop", "large_open_drawdowns", "signal_crowding"],
+      "doc": "research/quantitative/trend-following-cta.md",
+      "tags": ["cta", "momentum", "futures", "aqr", "turtles"]
+    },
+    {
+      "id": "statistical-arbitrage",
+      "name": "Equity statistical arbitrage / pairs",
+      "category": "quantitative",
+      "subcategory": "market_neutral",
+      "tier": "B",
+      "holding_period": "1_to_20_days",
+      "market_neutral": true,
+      "typical_sharpe": {
+        "range": [1.0, 3.0],
+        "note": "Gross, before crowding and costs"
+      },
+      "capacity": "medium",
+      "edge_summary": "Mean reversion of relative prices / residuals after liquidity shocks",
+      "key_risks": ["crowding", "structural_breaks", "2007_style_unwind"],
+      "doc": "research/quantitative/statistical-arbitrage.md",
+      "tags": ["pairs", "cointegration", "market_neutral"]
+    },
+    {
+      "id": "factor-premia",
+      "name": "Multi-asset style factor premia",
+      "category": "quantitative",
+      "subcategory": "style_premia",
+      "tier": "B",
+      "holding_period": "weeks_to_months",
+      "market_neutral": true,
+      "typical_sharpe": {
+        "value": 0.53,
+        "momentum": 0.64,
+        "carry": 0.57,
+        "defensive_quality": 0.68,
+        "combined_equity_long_sample": 1.1
+      },
+      "capacity": "high",
+      "edge_summary": "Value, momentum, carry, quality long/short across asset classes",
+      "key_risks": ["factor_droughts", "momentum_crashes", "factor_zoo_overfit"],
+      "doc": "research/quantitative/factor-premia.md",
+      "tags": ["value", "momentum", "carry", "quality", "aqr"]
+    },
+    {
+      "id": "vwap-day-trading",
+      "name": "VWAP bounce / reclaim / fade",
+      "category": "day_trading",
+      "subcategory": "price_action",
+      "tier": "C",
+      "holding_period": "minutes_to_hours",
+      "market_neutral": false,
+      "typical_returns": {
+        "win_rate_with_confluence_pct": 64,
+        "win_rate_without_confluence_pct": 36,
+        "note": "Practitioner-reported; not audited fund returns"
+      },
+      "capacity": "low_to_medium",
+      "edge_summary": "Trade institutional fair-value interactions with trend confluence",
+      "key_risks": ["chop", "costs", "discretion_failure"],
+      "doc": "research/day-trading/vwap-strategies.md",
+      "tags": ["vwap", "intraday", "equities", "futures"]
+    },
+    {
+      "id": "opening-range-breakout",
+      "name": "Opening Range Breakout (ORB)",
+      "category": "day_trading",
+      "subcategory": "breakout",
+      "tier": "C",
+      "holding_period": "minutes_to_hours",
+      "market_neutral": false,
+      "typical_returns": {
+        "raw_win_rate_pct_range": [45, 55],
+        "filtered_win_rate_pct_approx": 58,
+        "note": "Filters: RVOL, ATR, HTF bias, retests"
+      },
+      "capacity": "medium",
+      "edge_summary": "Break of first N-minute range captures session directional auction",
+      "key_risks": ["false_breaks", "low_volume_days", "stop_hunts"],
+      "doc": "research/day-trading/opening-range-breakout.md",
+      "tags": ["orb", "crabel", "intraday", "momentum"]
+    },
+    {
+      "id": "momentum-scalping",
+      "name": "Momentum scalping",
+      "category": "day_trading",
+      "subcategory": "scalping",
+      "tier": "C",
+      "holding_period": "seconds_to_minutes",
+      "market_neutral": false,
+      "typical_returns": {
+        "realistic_win_rate_pct_range": [55, 70],
+        "note": "Highly cost-sensitive; skill and execution critical"
+      },
+      "capacity": "low",
+      "edge_summary": "Short-horizon continuation after impulse with volume confirmation",
+      "key_risks": ["transaction_costs", "overtrading", "slippage"],
+      "doc": "research/day-trading/momentum-scalping.md",
+      "tags": ["scalping", "ema", "volume"]
+    },
+    {
+      "id": "intraday-systematic-vwap-bands",
+      "name": "Intraday systematic VWAP + volatility bands",
+      "category": "day_trading",
+      "subcategory": "systematic",
+      "tier": "C",
+      "holding_period": "intraday",
+      "market_neutral": false,
+      "typical_returns": {
+        "example": "SPY Q1 2025 educational backtest",
+        "total_return_pct": 8.6,
+        "sharpe": 2.8,
+        "max_drawdown_pct": -3.4,
+        "caveat": "Single-quarter sample"
+      },
+      "capacity": "medium",
+      "edge_summary": "Rules-based band breaks with VWAP filter and vol targeting",
+      "key_risks": ["overfit", "regime_change", "short_sample_bias"],
+      "doc": "research/day-trading/intraday-systematic.md",
+      "tags": ["systematic", "vwap", "spy"]
+    },
+    {
+      "id": "options-premium-selling",
+      "name": "Options premium selling (iron condor / wheel)",
+      "category": "options_alternatives",
+      "subcategory": "income",
+      "tier": "D",
+      "holding_period": "days_to_weeks",
+      "market_neutral": "range_bound_bias",
+      "edge_summary": "Collect theta / IV crush when realized vol stays contained",
+      "key_risks": ["left_tail", "vol_spike", "gap_risk", "overleverage"],
+      "doc": "research/options-alternatives/options-premium-selling.md",
+      "tags": ["options", "theta", "iron_condor", "wheel"]
+    },
+    {
+      "id": "volatility-arbitrage",
+      "name": "Volatility arbitrage",
+      "category": "options_alternatives",
+      "subcategory": "relative_value",
+      "tier": "D",
+      "holding_period": "days_to_months",
+      "market_neutral": "varies",
+      "edge_summary": "Trade implied vs realized / relative IV surfaces",
+      "key_risks": ["model_risk", "jumps", "correlation_breaks"],
+      "doc": "research/options-alternatives/volatility-arbitrage.md",
+      "tags": ["volatility", "variance", "dispersion"]
+    },
+    {
+      "id": "crypto-funding-arbitrage",
+      "name": "Crypto funding-rate / basis arbitrage",
+      "category": "options_alternatives",
+      "subcategory": "crypto_carry",
+      "tier": "D",
+      "holding_period": "hours_to_weeks",
+      "market_neutral": true,
+      "edge_summary": "Harvest perpetual funding and futures basis with delta hedges",
+      "key_risks": ["exchange_risk", "basis_blowout", "operational", "funding_flip"],
+      "doc": "research/options-alternatives/crypto-funding-arbitrage.md",
+      "tags": ["crypto", "funding", "basis", "carry"]
+    }
+  ]
+}
