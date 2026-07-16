@@ -84,11 +84,11 @@
     "n_quarters_pos": 19
   },
   "spy": {
-    "buyhold_sharpe": 0.6119601550548656,
-    "buyhold_maxdd": -0.5518944007418817,
-    "best_sharpe": 0.8611798453989593,
+    "buyhold_sharpe": 0.6119599271844962,
+    "buyhold_maxdd": -0.5518945312298389,
+    "best_sharpe": 0.8611790897821587,
     "best_name": "Vol-target ensemble @15%",
-    "best_maxdd": -0.1058776923036352
+    "best_maxdd": -0.10587612406523439
   },
-  "generated_utc": "2026-07-16 06:56 UTC"
+  "generated_utc": "2026-07-16 07:13 UTC"
 }

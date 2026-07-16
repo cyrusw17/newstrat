@@ -193,8 +193,8 @@ def main() -> int:
                    "trades_per_month": trades_per_month(fx, "2025-01-01")}
 
     # Commodities / crypto forward (2025-2026)
-    comm_fwd, comm_fwd_q, _ = block(portfolio_ret(comm, "2025-01-01"))
-    cry_fwd, cry_fwd_q, _ = block(portfolio_ret(cry, "2025-01-01"), ppy=365)
+    comm_fwd, comm_fwd_q, comm_fwd_eq = block(portfolio_ret(comm, "2025-01-01"))
+    cry_fwd, cry_fwd_q, cry_fwd_eq = block(portfolio_ret(cry, "2025-01-01"), ppy=365)
     R["commodities_fwd"] = {**comm_fwd, **pooled_trades(comm, "2025-01-01")}
     R["crypto_fwd"] = {**cry_fwd, **pooled_trades(cry, "2025-01-01")}
 
@@ -235,7 +235,16 @@ def main() -> int:
         "FX only": ((1 + portfolio_ret(fx)).cumprod(), 1.0, 0.55),
         "Commodities only": ((1 + portfolio_ret(comm)).cumprod(), 1.0, 0.55),
     }, "Multi-asset walk-forward - out-of-sample equity (2018-2026)", "multiasset_equity.png")
+    save_equity({"Multi-asset forward test": (ma_fwd_eq, 1.8, 1.0)},
+                "Multi-asset FORWARD TEST - equity (2025-2026)", "multiasset_fwd_equity.png")
     save_quarterly(ma_fwd_q, "Multi-asset FORWARD TEST - quarterly returns (2025-2026)", "multiasset_fwd_quarterly.png")
+    # Commodities & crypto forward charts (for the full gallery)
+    save_equity({"Commodities (trend)": (comm_fwd_eq, 1.6, 1.0)},
+                "Commodities forward test - equity (2025-2026)", "comm_fwd_equity.png")
+    save_quarterly(comm_fwd_q, "Commodities forward test - quarterly returns (2025-2026)", "comm_fwd_quarterly.png")
+    save_equity({"Crypto (trend) - excluded": (cry_fwd_eq, 1.6, 1.0)},
+                "Crypto forward test - equity (2025-2026) [excluded from book]", "crypto_fwd_equity.png")
+    save_quarterly(cry_fwd_q, "Crypto forward test - quarterly returns (2025-2026)", "crypto_fwd_quarterly.png")
 
     from newstrat.plotting import plot_equity_curves, plot_correlation_heatmap
     base = [s for s in sl.default_suite() if s.name != "Buy & Hold"]
@@ -337,46 +346,110 @@ def build_html(R):
     journey_tbl = "".join([row(["#", "Approach", "OOS Sharpe", "Lesson"], header=True)] +
                           [row([a, f"<code>{b}</code>", c, d]) for a, b, c, d in journey])
 
+    def fig(fname, caption):
+        # Tap/click to open the full-size chart in a new tab (nice on phones).
+        return (f'<figure><a href="assets/{fname}" target="_blank" rel="noopener">'
+                f'<img src="assets/{fname}" alt="{caption}" loading="lazy"></a>'
+                f'<figcaption>{caption}</figcaption></figure>')
+
+    def tbl(inner):
+        return f'<div class="tablewrap"><table>{inner}</table></div>'
+
+    # Full gallery: every chart used in the analysis.
+    gallery_specs = [
+        ("fx_fwd_equity.png", "FX forward test — equity (2025–2026, unseen)"),
+        ("fx_fwd_quarterly.png", "FX forward test — quarterly returns"),
+        ("multiasset_fwd_equity.png", "Multi-asset forward test — equity (2025–2026)"),
+        ("multiasset_fwd_quarterly.png", "Multi-asset forward test — quarterly returns"),
+        ("comm_fwd_equity.png", "Commodities forward test — equity (2025–2026)"),
+        ("comm_fwd_quarterly.png", "Commodities forward test — quarterly returns"),
+        ("crypto_fwd_equity.png", "Crypto forward test — equity (excluded from book)"),
+        ("crypto_fwd_quarterly.png", "Crypto forward test — quarterly returns"),
+        ("fx_dev_equity.png", "FX walk-forward (development 2018–2024) — equity"),
+        ("fx_dev_quarterly.png", "FX walk-forward (development) — quarterly returns"),
+        ("multiasset_equity.png", "Multi-asset — full out-of-sample equity (2018–2026)"),
+        ("spy_correlation.png", "SPY — strategy return correlation heatmap"),
+        ("spy_confluence.png", "SPY — combined (confluence) strategies vs buy & hold"),
+    ]
+    gallery = "".join(fig(f, c) for f, c in gallery_specs)
+
     return f"""<!DOCTYPE html>
 <html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e1116">
 <title>newstrat — Quant Strategy Research Results</title>
 <style>
 :root {{ --bg:#0e1116; --panel:#171b22; --panel2:#1e232c; --ink:#e6edf3; --mut:#9aa7b4;
-        --acc:#4c9aff; --grn:#2e9e5b; --red:#d64545; --bd:#2a313c; }}
+        --acc:#4c9aff; --grn:#2e9e5b; --red:#d64545; --bd:#2a313c; --nav:58px; }}
 * {{ box-sizing:border-box; }}
+html {{ scroll-behavior:smooth; scroll-padding-top:calc(var(--nav) + 10px); -webkit-text-size-adjust:100%; }}
 body {{ margin:0; background:var(--bg); color:var(--ink);
         font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; line-height:1.6; }}
-a {{ color:var(--acc); }}
-.wrap {{ max-width:1040px; margin:0 auto; padding:0 20px 80px; }}
-header.hero {{ background:linear-gradient(160deg,#12212e,#0e1116); border-bottom:1px solid var(--bd); padding:56px 0 40px; }}
+a {{ color:var(--acc); text-decoration:none; }}
+.wrap {{ max-width:1040px; margin:0 auto; padding:0 18px 72px; }}
+
+/* Sticky, horizontally-scrollable nav (phone-friendly) */
+.nav {{ position:sticky; top:0; z-index:50; background:rgba(14,17,22,.92);
+        backdrop-filter:blur(8px); border-bottom:1px solid var(--bd); }}
+.navwrap {{ max-width:1040px; margin:0 auto; display:flex; align-items:center; gap:14px;
+            height:var(--nav); padding:0 14px; overflow-x:auto; white-space:nowrap;
+            -webkit-overflow-scrolling:touch; scrollbar-width:none; }}
+.navwrap::-webkit-scrollbar {{ display:none; }}
+.brand {{ font-weight:700; color:var(--ink); font-size:1.02rem; flex:0 0 auto; }}
+.navwrap .links {{ display:flex; gap:6px; }}
+.navwrap .links a {{ flex:0 0 auto; color:var(--mut); font-size:.85rem; padding:6px 10px;
+                     border-radius:8px; }}
+.navwrap .links a:hover {{ background:var(--panel2); color:var(--ink); }}
+
+header.hero {{ background:linear-gradient(160deg,#12212e,#0e1116); border-bottom:1px solid var(--bd); padding:40px 0 34px; }}
 header.hero .wrap {{ padding-bottom:0; }}
-h1 {{ font-size:2.3rem; margin:0 0 6px; letter-spacing:-.5px; }}
-.tag {{ color:var(--mut); font-size:1.05rem; margin:0 0 26px; }}
-.cards {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:14px; }}
-.card {{ background:var(--panel); border:1px solid var(--bd); border-radius:12px; padding:18px 16px; }}
-.card-val {{ font-size:2rem; font-weight:700; color:var(--acc); }}
-.card-lbl {{ font-size:.85rem; color:var(--ink); margin-top:2px; }}
-.card-sub {{ font-size:.75rem; color:var(--mut); margin-top:4px; }}
-h2 {{ font-size:1.5rem; margin:48px 0 8px; padding-bottom:8px; border-bottom:1px solid var(--bd); }}
-h3 {{ font-size:1.1rem; margin:26px 0 6px; color:var(--ink); }}
+h1 {{ font-size:2.1rem; margin:0 0 6px; letter-spacing:-.5px; }}
+.tag {{ color:var(--mut); font-size:1.02rem; margin:0 0 24px; }}
+.cards {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; }}
+.card {{ background:var(--panel); border:1px solid var(--bd); border-radius:12px; padding:16px 15px; }}
+.card-val {{ font-size:1.9rem; font-weight:700; color:var(--acc); line-height:1.1; }}
+.card-lbl {{ font-size:.85rem; color:var(--ink); margin-top:4px; }}
+.card-sub {{ font-size:.72rem; color:var(--mut); margin-top:4px; }}
+h2 {{ font-size:1.4rem; margin:44px 0 8px; padding-bottom:8px; border-bottom:1px solid var(--bd); }}
 p, li {{ color:#cbd5e0; }}
 .muted {{ color:var(--mut); }}
-table {{ width:100%; border-collapse:collapse; margin:14px 0; font-size:.92rem; background:var(--panel); border-radius:10px; overflow:hidden; }}
-th, td {{ text-align:left; padding:9px 12px; border-bottom:1px solid var(--bd); }}
-th {{ background:var(--panel2); color:var(--mut); font-weight:600; font-size:.8rem; text-transform:uppercase; letter-spacing:.04em; }}
+
+.tablewrap {{ overflow-x:auto; -webkit-overflow-scrolling:touch; margin:14px 0; border-radius:10px; border:1px solid var(--bd); }}
+table {{ width:100%; border-collapse:collapse; font-size:.9rem; background:var(--panel); min-width:420px; }}
+th, td {{ text-align:left; padding:9px 12px; border-bottom:1px solid var(--bd); white-space:nowrap; }}
+th {{ background:var(--panel2); color:var(--mut); font-weight:600; font-size:.75rem; text-transform:uppercase; letter-spacing:.04em; }}
 tr:last-child td {{ border-bottom:none; }}
 code {{ background:var(--panel2); padding:1px 6px; border-radius:5px; font-size:.85em; }}
-img {{ width:100%; border:1px solid var(--bd); border-radius:10px; margin:14px 0; background:#fff; }}
-.grid2 {{ display:grid; grid-template-columns:1fr 1fr; gap:16px; }}
-@media (max-width:760px) {{ .grid2 {{ grid-template-columns:1fr; }} h1 {{ font-size:1.8rem; }} }}
+
+figure {{ margin:0; }}
+figure img {{ width:100%; display:block; border:1px solid var(--bd); border-radius:10px; background:#fff; }}
+figcaption {{ color:var(--mut); font-size:.8rem; margin-top:6px; text-align:center; }}
+.grid2 {{ display:grid; grid-template-columns:1fr 1fr; gap:18px; align-items:start; }}
+.gallery {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:20px; margin-top:8px; }}
+@media (max-width:760px) {{ .grid2 {{ grid-template-columns:1fr; }} h1 {{ font-size:1.7rem; }}
+  .gallery {{ grid-template-columns:1fr; }} }}
 .pill {{ display:inline-block; background:var(--panel2); border:1px solid var(--bd); border-radius:999px;
          padding:3px 12px; font-size:.8rem; color:var(--mut); margin:2px 4px 2px 0; }}
 .note {{ background:var(--panel); border-left:3px solid var(--acc); border-radius:6px; padding:12px 16px; margin:16px 0; }}
 .warn {{ border-left-color:var(--red); }}
-footer {{ color:var(--mut); font-size:.8rem; border-top:1px solid var(--bd); padding:24px 0; margin-top:40px; }}
+.tip {{ font-size:.8rem; color:var(--mut); }}
+footer {{ color:var(--mut); font-size:.8rem; border-top:1px solid var(--bd); padding:22px 0; margin-top:36px; }}
 </style></head>
-<body>
+<body id="top">
+<nav class="nav"><div class="navwrap">
+  <a class="brand" href="#top">newstrat</a>
+  <div class="links">
+    <a href="#forward">Forward test</a>
+    <a href="#risk">Risk</a>
+    <a href="#fxdev">FX dev</a>
+    <a href="#iterations">Iterations</a>
+    <a href="#multiasset">Multi-asset</a>
+    <a href="#confluence">Confluence</a>
+    <a href="#gallery">All charts</a>
+  </div>
+</div></nav>
+
 <header class="hero"><div class="wrap">
   <h1>newstrat — Quantitative Strategy Research</h1>
   <p class="tag">Cost-aware, walk-forward-validated systematic trading across FX, commodities &amp; crypto —
@@ -386,22 +459,22 @@ footer {{ color:var(--mut); font-size:.8rem; border-top:1px solid var(--bd); pad
 
 <div class="wrap">
 
-<h2>What this is</h2>
+<h2 id="overview">What this is</h2>
 <p><b>newstrat</b> is a from-scratch quant research toolkit (data loaders, vectorized indicators, a
 look-ahead-safe backtester, a strategy library with confluence combinators, an OANDA cost model, and a
 walk-forward engine). It was used to research trading strategies, study how they combine
 (<i>confluence</i>), and build a systematic book that is validated strictly out-of-sample.</p>
-<p>Everything here is generated by <code>python scripts/build_report.py</code> from the committed code.
-<span class="muted">Research/education only — not investment advice.</span></p>
+<p class="muted">Generated by <code>python scripts/build_report.py</code> from the committed code.
+Tip: tap any chart to open it full-size. Research/education only — not investment advice.</p>
 
-<h2>Headline: forward test on unseen 2025–2026</h2>
+<h2 id="forward">Headline: forward test on unseen 2025–2026</h2>
 <p>The strategy design was <b>frozen using only data through 2024</b> and then run on 2025–2026. The
 walk-forward's per-window selection only ever sees <i>trailing</i> data, so nothing is fitted to the
 future — this is a genuine forward test.</p>
-<table>{fwd_tbl}</table>
+{tbl(fwd_tbl)}
 <div class="grid2">
-  <img src="assets/fx_fwd_equity.png" alt="FX forward test equity">
-  <img src="assets/multiasset_fwd_quarterly.png" alt="Multi-asset forward quarterly returns">
+  {fig("fx_fwd_equity.png", "FX forward test — equity (2025–2026, unseen)")}
+  {fig("multiasset_fwd_quarterly.png", "Multi-asset forward test — quarterly returns")}
 </div>
 <div class="note"><b>Good win rate, risk-managed.</b> The FX mean-reversion book won
 <b>{_pct(fx_fwd["win_rate"],1)}</b> of its trades on the unseen forward window while keeping the
@@ -409,7 +482,7 @@ multi-asset max drawdown to just <b>{_pct(ma_fwd["max_dd"],1)}</b>. Combining FX
 commodities (trend) lifted the forward Sharpe to <b>{_num(ma_fwd["sharpe"])}</b> — higher than either
 sleeve alone (the diversification benefit).</div>
 
-<h2>Risk calculations</h2>
+<h2 id="risk">Risk calculations</h2>
 <p>Positions are sized by explicit risk rules on OANDA (up to <b>50:1</b> leverage available), always
 reported <b>net of OANDA costs</b> (FX spread/commission; CFD spreads for commodities). The mandate:
 <b>risk ≤ 8% per trade</b> and <b>keep max drawdown under 30%</b>.</p>
@@ -428,43 +501,47 @@ reported <b>net of OANDA costs</b> (FX spread/commission; CFD spreads for commod
 <p>Result: the forward-test max drawdown was just <b>{_pct(ma_fwd["max_dd"],1)}</b> and the full-period
 <b>{_pct(ma_full["max_dd"],1)}</b> — comfortably inside the 30% limit.</p>
 
-<h2>FX walk-forward (development, 2018–2024)</h2>
+<h2 id="fxdev">FX walk-forward (development, 2018–2024)</h2>
 <p>Rolling 12-month train → 3-month out-of-sample step, rolled across 2018–2024, net of OANDA costs.</p>
 <div class="grid2">
-  <table>{dev_tbl}</table>
+  {tbl(dev_tbl)}
   <div>
-    <img src="assets/fx_dev_equity.png" alt="FX dev equity">
-    <img src="assets/fx_dev_quarterly.png" alt="FX dev quarterly">
+    {fig("fx_dev_equity.png", "FX development — equity (2018–2024)")}
+    {fig("fx_dev_quarterly.png", "FX development — quarterly returns")}
   </div>
 </div>
 
-<h2>How many iterations? The tuning journey</h2>
+<h2 id="iterations">How many iterations? The tuning journey</h2>
 <p>The FX strategy was tuned empirically through <b>10 major design iterations</b> (plus dozens of
 parameter sweeps across windows, gates, vol targets and universes). Each row is a reproducible
 <code>--mode</code> of <code>scripts/forex_walkforward.py</code>:</p>
-<table>{journey_tbl}</table>
+{tbl(journey_tbl)}
 <p class="muted">Lesson throughout: combine complementary, risk-managed edges and <i>stop trading when the
 edge disappears</i> — rather than chasing a single "magic" rule.</p>
 
-<h2>Multi-asset book (FX + commodities)</h2>
+<h2 id="multiasset">Multi-asset book (FX + commodities)</h2>
 <p>The same method generalizes across asset classes using the style that fits each: FX → mean reversion,
 commodities/crypto → trend. Combining the two positive, low-correlation classes produces the smoothest
 equity curve. <b>Crypto is deliberately excluded</b> — even with a trend style and correct costs it is
 unreliable for a daily technical book (forward Sharpe {_num(cry["sharpe"])}).</p>
-<img src="assets/multiasset_equity.png" alt="Multi-asset equity">
+{fig("multiasset_equity.png", "Multi-asset — full out-of-sample equity (2018–2026), vs each sleeve")}
 
-<h2>Confluence research (equities)</h2>
+<h2 id="confluence">Confluence research (equities)</h2>
 <p>On SPY (2005–2024), combining low-correlation strategies and volatility-targeting the blend lifted the
 Sharpe ratio from <b>{_num(spy["buyhold_sharpe"])}</b> (buy &amp; hold) to <b>{_num(spy["best_sharpe"])}</b>
 (<code>{spy["best_name"]}</code>) while cutting the max drawdown from <b>{_pct(spy["buyhold_maxdd"],0)}</b>
 to <b>{_pct(spy["best_maxdd"],0)}</b>. This is the diversification principle the FX/multi-asset book is
 built on.</p>
 <div class="grid2">
-  <img src="assets/spy_correlation.png" alt="SPY strategy correlations">
-  <img src="assets/spy_confluence.png" alt="SPY confluence equity">
+  {fig("spy_correlation.png", "SPY — strategy return correlation heatmap")}
+  {fig("spy_confluence.png", "SPY — combined (confluence) strategies vs buy & hold")}
 </div>
 
-<h2>Honest caveats</h2>
+<h2 id="gallery">All charts</h2>
+<p class="tip">Every graph used in the analysis. Tap any chart to open it full-size.</p>
+<div class="gallery">{gallery}</div>
+
+<h2 id="caveats">Honest caveats</h2>
 <div class="note warn">
 <ul>
   <li>Edges are <b>real but modest and low-risk</b>; daily technical strategies are efficient.</li>
@@ -476,10 +553,9 @@ built on.</p>
 </ul>
 </div>
 
-<p class="muted">Approach: <span class="pill">walk-forward</span><span class="pill">vol targeting</span>
-<span class="pill">equal-risk</span><span class="pill">regime sit-out gate</span>
-<span class="pill">confluence</span><span class="pill">OANDA costs</span>
-<span class="pill">forward-tested</span></p>
+<p class="muted">Approach: <span class="pill">walk-forward</span><span class="pill">risk sizing (≤8%/trade)</span>
+<span class="pill">50:1 leverage</span><span class="pill">equal-risk</span><span class="pill">regime sit-out gate</span>
+<span class="pill">confluence</span><span class="pill">OANDA costs</span><span class="pill">forward-tested</span></p>
 
 </div>
 <footer><div class="wrap">Generated {R["generated_utc"]} · <code>scripts/build_report.py</code> ·
