@@ -51,6 +51,10 @@ class Backtester:
         Annualization factor (252 for daily data).
     price_col:
         Which price column strategy returns are computed on.
+    max_leverage:
+        Positions are clipped to ``[-max_leverage, max_leverage]``. Defaults to
+        ``1.0`` (fully-invested, no leverage). Raise it to let volatility-target
+        or risk-parity style overlays scale exposure up for higher yield.
     """
 
     def __init__(
@@ -58,10 +62,12 @@ class Backtester:
         cost_bps: float = 1.0,
         periods_per_year: int = TRADING_DAYS,
         price_col: str = "close",
+        max_leverage: float = 1.0,
     ) -> None:
         self.cost_bps = float(cost_bps)
         self.periods_per_year = int(periods_per_year)
         self.price_col = price_col
+        self.max_leverage = float(max_leverage)
 
     def run(self, strategy, prices: pd.DataFrame) -> BacktestResult:
         """Run ``strategy`` over ``prices`` and return a :class:`BacktestResult`."""
@@ -69,7 +75,9 @@ class Backtester:
             raise ValueError(f"prices missing '{self.price_col}' column")
 
         raw_signal = strategy.generate_signals(prices).reindex(prices.index)
-        raw_signal = raw_signal.ffill().fillna(0.0).clip(-1.0, 1.0)
+        raw_signal = raw_signal.ffill().fillna(0.0).clip(
+            -self.max_leverage, self.max_leverage
+        )
 
         # Lag by one bar: act on the signal on the *next* bar.
         position = raw_signal.shift(1).fillna(0.0)

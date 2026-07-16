@@ -30,3 +30,33 @@ def plot_equity_curves(
     if outfile:
         fig.savefig(outfile, dpi=130)
     return fig, ax
+
+
+def plot_correlation_heatmap(
+    corr,
+    title: str = "Strategy return correlations",
+    outfile: str | None = None,
+):
+    """Render a correlation matrix as an annotated heatmap."""
+    labels = list(corr.columns)
+    fig, ax = plt.subplots(figsize=(1.1 * len(labels) + 3, 1.0 * len(labels) + 2))
+    im = ax.imshow(corr.values, vmin=-1, vmax=1, cmap="RdBu_r")
+    ax.set_xticks(range(len(labels)))
+    ax.set_yticks(range(len(labels)))
+    ax.set_xticklabels(labels, rotation=45, ha="right", fontsize=8)
+    ax.set_yticklabels(labels, fontsize=8)
+    for i in range(len(labels)):
+        for j in range(len(labels)):
+            val = corr.values[i, j]
+            ax.text(
+                j, i, f"{val:.2f}",
+                ha="center", va="center",
+                color="white" if abs(val) > 0.55 else "black",
+                fontsize=8,
+            )
+    ax.set_title(title)
+    fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04, label="correlation")
+    fig.tight_layout()
+    if outfile:
+        fig.savefig(outfile, dpi=130)
+    return fig, ax

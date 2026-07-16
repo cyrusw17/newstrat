@@ -14,7 +14,11 @@ strategy*:
   with transaction costs.
 - **Strategy library** — trend-following and mean-reversion strategies, each
   documented and benchmarked against buy & hold.
-- **Research** — a deep-dive write-up in [`research/strategies.md`](research/strategies.md).
+- **Confluence** — combinators (ensemble, majority vote, confluence gate,
+  regime switch, volatility targeting) for trading strategies *together*.
+- **Research** — deep-dive write-ups in
+  [`research/strategies.md`](research/strategies.md) and
+  [`research/high_yield_confluence.md`](research/high_yield_confluence.md).
 
 [Stooq]: https://stooq.com
 [Yahoo Finance]: https://finance.yahoo.com
@@ -35,6 +39,9 @@ python scripts/run_backtest.py --symbol SYN --source synthetic --plot out/equity
 
 # Run one strategy on a specific ticker
 python scripts/run_backtest.py --symbol AAPL --source yahoo --strategy sma
+
+# Confluence analysis: strategy correlations + combined strategies
+python scripts/confluence_analysis.py --symbol SPY --source auto --start 2005-01-01
 ```
 
 Available strategy keys: `buy_and_hold`, `sma`, `momentum`, `mean_reversion`,
@@ -68,9 +75,11 @@ newstrat/
   strategies/    documented trading strategies + a default suite
   plotting.py    equity-curve charts (headless matplotlib)
 scripts/
-  run_backtest.py  CLI entry point
+  run_backtest.py         CLI entry point
+  confluence_analysis.py  strategy correlations + combined-strategy study
 research/
-  strategies.md    deep research on quant strategies
+  strategies.md              deep research on quant strategies
+  high_yield_confluence.md   high-yield strategies & how they combine
 tests/             pytest unit tests
 ```
 

@@ -7,6 +7,13 @@ from newstrat.strategies.mean_reversion import MeanReversion
 from newstrat.strategies.rsi import RSIReversion
 from newstrat.strategies.macd import MACDTrend
 from newstrat.strategies.breakout import DonchianBreakout
+from newstrat.strategies.combinators import (
+    EnsembleAverage,
+    MajorityVote,
+    ConfluenceGate,
+    RegimeSwitch,
+    VolatilityTarget,
+)
 
 #: Registry used by the CLI (``scripts/run_backtest.py``).
 REGISTRY = {
@@ -33,6 +40,42 @@ def default_suite() -> list[Strategy]:
     ]
 
 
+def confluence_suite() -> list[Strategy]:
+    """A suite of *combined* strategies for studying confluence effects.
+
+    Each entry blends several base strategies from :func:`default_suite`.
+    """
+    trend = [
+        SMACrossover(fast=50, slow=200),
+        Momentum(lookback=126),
+        MACDTrend(),
+        DonchianBreakout(entry=20, exit=10),
+    ]
+    mean_rev = [
+        MeanReversion(window=20, entry_z=1.0),
+        RSIReversion(window=14, lower=30, upper=70),
+    ]
+    members = trend + mean_rev
+
+    return [
+        EnsembleAverage(members, name="Ensemble (all 6)"),
+        EnsembleAverage(trend, name="Ensemble (trend only)"),
+        MajorityVote(members, name="Majority vote (6)"),
+        ConfluenceGate(members, min_agree=4, name="Confluence gate (>=4/6)"),
+        RegimeSwitch(
+            trend=Momentum(lookback=126),
+            mean_reversion=RSIReversion(window=14, lower=30, upper=70),
+            name="Regime switch (mom/rsi)",
+        ),
+        VolatilityTarget(
+            EnsembleAverage(members, name="Ensemble"),
+            target_vol=0.15,
+            max_leverage=3.0,
+            name="Vol-target ensemble @15%",
+        ),
+    ]
+
+
 __all__ = [
     "Strategy",
     "BuyAndHold",
@@ -42,6 +85,12 @@ __all__ = [
     "RSIReversion",
     "MACDTrend",
     "DonchianBreakout",
+    "EnsembleAverage",
+    "MajorityVote",
+    "ConfluenceGate",
+    "RegimeSwitch",
+    "VolatilityTarget",
     "REGISTRY",
     "default_suite",
+    "confluence_suite",
 ]
