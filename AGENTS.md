@@ -13,7 +13,12 @@ research.
 - **Standard commands** (run inside the venv):
   - Tests: `pytest -q`
   - Backtest CLI: `python scripts/run_backtest.py --help`
-  - These are documented in `README.md`; don't duplicate options here.
+  - Confluence study: `python scripts/confluence_analysis.py --help`
+  - FX walk-forward on OANDA: `python scripts/forex_walkforward.py --help`
+    (train-from-2020, 3-month OOS steps; `--mode` selects the strategy logic,
+    default `meanrev_gated` with a rolling window — see
+    `research/forex_oanda_walkforward.md`).
+  - These are documented in `README.md` / research docs; don't duplicate options here.
 - **No long-running service.** This is a library + CLI, not a server. The
   "run" step is executing `scripts/run_backtest.py`; there is nothing to keep
   alive and no port to expose.

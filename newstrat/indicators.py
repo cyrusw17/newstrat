@@ -68,6 +68,18 @@ def zscore(series: pd.Series, window: int = 20) -> pd.Series:
     return (series - mean) / sd
 
 
+def efficiency_ratio(series: pd.Series, window: int = 20) -> pd.Series:
+    """Kaufman's Efficiency Ratio in [0, 1].
+
+    ER = |net change over ``window``| / (sum of absolute bar-to-bar changes).
+    Near 1 => a clean, directional trend; near 0 => choppy / range-bound. A
+    classic regime gauge: mean-reversion wants low ER, trend wants high ER.
+    """
+    net = series.diff(window).abs()
+    vol = series.diff().abs().rolling(window=window, min_periods=window).sum()
+    return (net / vol.replace(0.0, np.nan)).clip(0.0, 1.0)
+
+
 def true_range(high: pd.Series, low: pd.Series, close: pd.Series) -> pd.Series:
     """True range used by ATR."""
     prev_close = close.shift(1)

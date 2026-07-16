@@ -8,10 +8,13 @@ from newstrat.strategies.rsi import RSIReversion
 from newstrat.strategies.macd import MACDTrend
 from newstrat.strategies.breakout import DonchianBreakout
 from newstrat.strategies.combinators import (
+    Flat,
     EnsembleAverage,
     MajorityVote,
     ConfluenceGate,
     RegimeSwitch,
+    TrendFilter,
+    EfficiencyGate,
     VolatilityTarget,
 )
 
@@ -85,10 +88,13 @@ __all__ = [
     "RSIReversion",
     "MACDTrend",
     "DonchianBreakout",
+    "Flat",
     "EnsembleAverage",
     "MajorityVote",
     "ConfluenceGate",
     "RegimeSwitch",
+    "TrendFilter",
+    "EfficiencyGate",
     "VolatilityTarget",
     "REGISTRY",
     "default_suite",

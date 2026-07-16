@@ -26,6 +26,16 @@ from newstrat import indicators as ind
 from newstrat.strategies.base import Strategy
 
 
+class Flat(Strategy):
+    """Always flat (no position). Used as a safe default / risk-off fallback."""
+
+    def __init__(self, name: Optional[str] = None) -> None:
+        self.name = name or "Flat"
+
+    def generate_signals(self, prices: pd.DataFrame) -> pd.Series:
+        return pd.Series(0.0, index=prices.index, name="signal")
+
+
 def _stack_signals(strategies: Sequence[Strategy], prices: pd.DataFrame) -> pd.DataFrame:
     cols = {}
     for i, s in enumerate(strategies):
@@ -141,25 +151,124 @@ class RegimeSwitch(Strategy):
         mean_reversion: Strategy,
         ma_window: int = 200,
         slope_window: int = 20,
+        both_directions: bool = False,
         name: Optional[str] = None,
     ) -> None:
         self.trend = trend
         self.mean_reversion = mean_reversion
         self.ma_window = ma_window
         self.slope_window = slope_window
+        # If True, classify strong down-trends as "trending" too (price below a
+        # falling MA), not just up-trends. Essential for symmetric markets like
+        # FX where big moves happen in both directions.
+        self.both_directions = both_directions
         self.name = name or "RegimeSwitch(trend/meanrev)"
 
     def generate_signals(self, prices: pd.DataFrame) -> pd.Series:
         close = prices["close"]
         ma = ind.sma(close, self.ma_window)
         slope = ma.diff(self.slope_window)
-        trending = ((slope > 0) & (close > ma)).fillna(False)
+        up = (slope > 0) & (close > ma)
+        if self.both_directions:
+            down = (slope < 0) & (close < ma)
+            trending = (up | down).fillna(False)
+        else:
+            trending = up.fillna(False)
 
         trend_sig = self.trend.generate_signals(prices).reindex(prices.index).ffill().fillna(0.0)
         mr_sig = self.mean_reversion.generate_signals(prices).reindex(prices.index).ffill().fillna(0.0)
 
         out = np.where(trending.to_numpy(), trend_sig.to_numpy(), mr_sig.to_numpy())
         return pd.Series(out, index=prices.index, name="signal")
+
+
+class TrendFilter(Strategy):
+    """Wrap a (usually mean-reversion) strategy with a "don't fight strong
+    trends" filter.
+
+    It measures how far price is from its rolling mean as a z-score over
+    ``window``. When the market is in a strong up-trend (z > ``z_block``) it
+    suppresses **short** signals from the base strategy; in a strong down-trend
+    (z < −``z_block``) it suppresses **long** signals. Dip-buying *with* the
+    trend and fading in neutral ranges are still allowed. This removes the
+    classic mean-reversion failure mode — repeatedly fading a runaway trend
+    (e.g. USD/JPY) — while keeping the profitable range trades.
+    """
+
+    def __init__(
+        self,
+        base: Strategy,
+        window: int = 100,
+        band: float = 0.0,
+        follow_trend: float = 0.0,
+        name: Optional[str] = None,
+    ) -> None:
+        self.base = base
+        self.window = window
+        # Trend is judged by price vs its ``window``-day SMA. ``band`` (a
+        # fraction, e.g. 0.02 = 2%) creates a neutral zone: only price more than
+        # ``band`` beyond the SMA counts as a "strong" trend.
+        self.band = band
+        # If > 0, instead of going flat when a counter-trend fade is blocked,
+        # take a position of size ``follow_trend`` *with* the trend.
+        self.follow_trend = follow_trend
+        b = getattr(base, "name", base.__class__.__name__)
+        self.name = name or f"TrendFilter({b})"
+
+    def generate_signals(self, prices: pd.DataFrame) -> pd.Series:
+        sig = self.base.generate_signals(prices).reindex(prices.index).ffill().fillna(0.0)
+        close = prices["close"]
+        ma = ind.sma(close, self.window)
+        up = close > ma * (1.0 + self.band)
+        down = close < ma * (1.0 - self.band)
+        out = sig.copy()
+        # Don't fade a strong trend.
+        block_short = (up & (sig < 0)).fillna(False)
+        block_long = (down & (sig > 0)).fillna(False)
+        out[block_short] = self.follow_trend      # up-trend: flat or go long
+        out[block_long] = -self.follow_trend       # down-trend: flat or go short
+        return out.rename("signal")
+
+
+class EfficiencyGate(Strategy):
+    """Gate a strategy by Kaufman's Efficiency Ratio (a range/trend regime).
+
+    Multiplies the base signal by ``1`` when the market is ranging
+    (ER <= ``er_max``) and by ``trend_scale`` when it is trending (ER high).
+    Use it to let a mean-reversion strategy trade only in choppy conditions and
+    stand aside (or fade less) during clean trends — a robust, per-bar regime
+    filter that avoids the whipsaw of raw moving-average filters.
+    """
+
+    def __init__(
+        self,
+        base: Strategy,
+        window: int = 20,
+        threshold: float = 0.35,
+        regime: str = "range",
+        off_scale: float = 0.0,
+        name: Optional[str] = None,
+    ) -> None:
+        self.base = base
+        self.window = window
+        self.threshold = threshold
+        if regime not in ("range", "trend"):
+            raise ValueError("regime must be 'range' or 'trend'")
+        self.regime = regime
+        self.off_scale = off_scale
+        b = getattr(base, "name", base.__class__.__name__)
+        self.name = name or f"EffGate({b},{regime})"
+
+    def generate_signals(self, prices: pd.DataFrame) -> pd.Series:
+        sig = self.base.generate_signals(prices).reindex(prices.index).ffill().fillna(0.0)
+        er = ind.efficiency_ratio(prices["close"], self.window)
+        if self.regime == "range":
+            active = (er <= self.threshold).fillna(False)
+        else:
+            active = (er >= self.threshold).fillna(False)
+        scale = pd.Series(self.off_scale, index=prices.index)
+        scale[active] = 1.0
+        return (sig * scale).rename("signal")
 
 
 class VolatilityTarget(Strategy):

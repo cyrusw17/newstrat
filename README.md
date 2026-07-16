@@ -15,10 +15,15 @@ strategy*:
 - **Strategy library** — trend-following and mean-reversion strategies, each
   documented and benchmarked against buy & hold.
 - **Confluence** — combinators (ensemble, majority vote, confluence gate,
-  regime switch, volatility targeting) for trading strategies *together*.
+  regime switch, trend filter, efficiency gate, volatility targeting) for
+  trading strategies *together*.
+- **Forex + OANDA costs** — a realistic OANDA spread/commission cost model
+  (`newstrat/costs.py`), a walk-forward engine (`newstrat/backtest/walkforward.py`),
+  and an adaptive FX system (`newstrat/forex.py`).
 - **Research** — deep-dive write-ups in
-  [`research/strategies.md`](research/strategies.md) and
-  [`research/high_yield_confluence.md`](research/high_yield_confluence.md).
+  [`research/strategies.md`](research/strategies.md),
+  [`research/high_yield_confluence.md`](research/high_yield_confluence.md) and
+  [`research/forex_oanda_walkforward.md`](research/forex_oanda_walkforward.md).
 
 [Stooq]: https://stooq.com
 [Yahoo Finance]: https://finance.yahoo.com
@@ -42,6 +47,10 @@ python scripts/run_backtest.py --symbol AAPL --source yahoo --strategy sma
 
 # Confluence analysis: strategy correlations + combined strategies
 python scripts/confluence_analysis.py --symbol SPY --source auto --start 2005-01-01
+
+# Forex walk-forward on OANDA (train from 2020, 3-month OOS steps to 2024)
+python scripts/forex_walkforward.py --start 2020-01-01 --end 2024-12-31 \
+    --account spread_only --target-vol 0.10 --max-leverage 3.0
 ```
 
 Available strategy keys: `buy_and_hold`, `sma`, `momentum`, `mean_reversion`,
@@ -70,16 +79,20 @@ print(table.sort_values("sharpe", ascending=False))
 ```
 newstrat/
   data/          market data loaders (Stooq / Yahoo / synthetic)
-  indicators.py  vectorized technical indicators
-  backtest/      vectorized engine + performance metrics
-  strategies/    documented trading strategies + a default suite
-  plotting.py    equity-curve charts (headless matplotlib)
+  indicators.py  vectorized technical indicators (+ efficiency ratio)
+  backtest/      vectorized engine, metrics, and walk-forward runner
+  strategies/    documented strategies + confluence combinators
+  costs.py       OANDA (and generic) transaction-cost models
+  forex.py       FX universe, strategy pool, adaptive selectors
+  plotting.py    equity-curve / heatmap charts (headless matplotlib)
 scripts/
   run_backtest.py         CLI entry point
   confluence_analysis.py  strategy correlations + combined-strategy study
+  forex_walkforward.py    OANDA FX walk-forward research driver
 research/
-  strategies.md              deep research on quant strategies
-  high_yield_confluence.md   high-yield strategies & how they combine
+  strategies.md               deep research on quant strategies
+  high_yield_confluence.md    high-yield strategies & how they combine
+  forex_oanda_walkforward.md  FX walk-forward on OANDA (2020-2024)
 tests/             pytest unit tests
 ```
 

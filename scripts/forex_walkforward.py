@@ -1,0 +1,254 @@
+#!/usr/bin/env python3
+"""Forex walk-forward research on OANDA (2020-2024).
+
+Builds an adaptive, confluence-based FX system and validates it out-of-sample:
+
+* Universe: major FX pairs (see ``newstrat.forex.MAJOR_PAIRS``).
+* Costs: realistic OANDA spread (+ optional commission) per pair.
+* Method: anchored **walk-forward** — train on history from 2020, trade the
+  next 3 months out-of-sample, roll forward to end-2024. Each window
+  re-selects a volatility-targeted confluence ensemble from a diverse pool.
+* Portfolio: equal-risk blend across pairs (each pair vol-targeted).
+
+Reports out-of-sample performance, per-quarter returns, and average trades per
+month, and saves charts.
+
+Example
+-------
+    python scripts/forex_walkforward.py --start 2020-01-01 --end 2024-12-31 \
+        --account spread_only --target-vol 0.10 --outdir out
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+from tabulate import tabulate  # noqa: E402
+
+from newstrat.backtest import Backtester, WalkForward  # noqa: E402
+from newstrat.backtest.metrics import performance_metrics  # noqa: E402
+from newstrat.backtest.walkforward import _count_entries  # noqa: E402
+from newstrat import costs as cost_model  # noqa: E402
+from newstrat import forex  # noqa: E402
+
+
+def _trades_per_month(position: pd.Series) -> pd.Series:
+    sign = np.sign(position).fillna(0.0)
+    prev = sign.shift(1).fillna(0.0)
+    entries = ((sign != prev) & (sign != 0.0)).astype(int)
+    return entries.groupby(entries.index.to_period("M")).sum()
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(description="Forex walk-forward on OANDA.")
+    p.add_argument("--start", default="2020-01-01")
+    p.add_argument("--end", default="2024-12-31")
+    p.add_argument("--source", default="auto", choices=["auto", "yahoo", "stooq", "synthetic"])
+    p.add_argument("--account", default="spread_only", choices=["spread_only", "core"])
+    p.add_argument("--test-months", type=int, default=3)
+    p.add_argument("--min-train-months", type=int, default=12)
+    p.add_argument("--anchored", action="store_true", default=False)
+    p.add_argument("--rolling", dest="anchored", action="store_false")
+    p.add_argument("--train-months", type=int, default=12, help="Rolling train length (if --rolling).")
+    p.add_argument("--target-vol", type=float, default=0.10)
+    p.add_argument("--max-leverage", type=float, default=3.0)
+    p.add_argument("--top-k", type=int, default=5)
+    p.add_argument("--min-sharpe", type=float, default=0.3)
+    p.add_argument("--mode", default="meanrev_gated",
+                   choices=["topk", "style_balanced", "style_sharpe", "style_pick",
+                            "regime", "dual_regime", "meanrev_tf", "meanrev_range",
+                            "meanrev_gated", "trend_only", "meanrev_only"],
+                   help="Selection method for each walk-forward window.")
+    p.add_argument("--min-is-sharpe", type=float, default=0.3, help="Sit out a pair-window below this in-sample Sharpe.")
+    p.add_argument("--er-threshold", type=float, default=0.35, help="ER split between range/trend (dual_regime).")
+    p.add_argument("--er-window", type=int, default=20, help="Efficiency-ratio lookback (meanrev_range).")
+    p.add_argument("--er-max", type=float, default=1.0, help="Max ER to allow mean-reversion trades (1.0 = off).")
+    p.add_argument("--trend-scale", type=float, default=0.0, help="Exposure scale during trends (meanrev_range).")
+    p.add_argument("--band", type=float, default=0.0, help="Trend-filter neutral band (fraction, meanrev_tf).")
+    p.add_argument("--follow-trend", type=float, default=0.0, help="Position to take with the trend when a fade is blocked.")
+    p.add_argument("--tf-window", type=int, default=100, help="Trend-filter lookback (meanrev_tf).")
+    p.add_argument("--pairs", nargs="*", default=None, help="Override the pair list.")
+    p.add_argument("--outdir", default="out")
+    args = p.parse_args(argv)
+
+    os.makedirs(args.outdir, exist_ok=True)
+    pairs = args.pairs or forex.MAJOR_PAIRS
+
+    wf = WalkForward(
+        test_months=args.test_months,
+        train_months=args.train_months,
+        anchored=args.anchored,
+        min_train_months=args.min_train_months,
+    )
+
+    per_pair_returns = {}
+    per_pair_positions = {}
+    pair_rows = []
+
+    for pair in pairs:
+        norm = cost_model.normalize_pair(pair)
+        try:
+            prices = forex.load_fx(pair, start=args.start, end=args.end, source=args.source)
+        except Exception as exc:  # noqa: BLE001
+            print(f"  ! skip {pair}: {exc}")
+            continue
+        if len(prices) < 300:
+            print(f"  ! skip {pair}: only {len(prices)} bars")
+            continue
+
+        med_price = float(prices["close"].median())
+        cbps = cost_model.oanda_cost_bps(norm, price=med_price, account=args.account)
+        bt = Backtester(cost_bps=cbps, max_leverage=args.max_leverage)
+
+        if args.mode == "topk":
+            selector = forex.make_confluence_selector(
+                backtester=bt, top_k=args.top_k, min_sharpe=args.min_sharpe,
+                target_vol=args.target_vol, max_leverage=args.max_leverage,
+            )
+        elif args.mode == "regime":
+            selector = forex.make_regime_selector(
+                backtester=bt, target_vol=args.target_vol, max_leverage=args.max_leverage,
+            )
+        elif args.mode == "meanrev_tf":
+            selector = forex.make_trendfiltered_meanrev_selector(
+                backtester=bt, target_vol=args.target_vol, max_leverage=args.max_leverage,
+                tf_window=args.tf_window, band=args.band, follow_trend=args.follow_trend,
+            )
+        elif args.mode == "meanrev_range":
+            selector = forex.make_ranging_meanrev_selector(
+                backtester=bt, target_vol=args.target_vol, max_leverage=args.max_leverage,
+                er_window=args.er_window, er_max=args.er_max, trend_scale=args.trend_scale,
+            )
+        elif args.mode == "dual_regime":
+            selector = forex.make_dual_regime_selector(
+                backtester=bt, target_vol=args.target_vol, max_leverage=args.max_leverage,
+                er_window=args.er_window, er_threshold=args.er_threshold,
+            )
+        elif args.mode == "meanrev_gated":
+            selector = forex.make_meanrev_selector(
+                backtester=bt, target_vol=args.target_vol, max_leverage=args.max_leverage,
+                min_is_sharpe=args.min_is_sharpe, er_window=args.er_window,
+                er_max=(args.er_max if args.er_max < 0.999 else None),
+            )
+        else:
+            styles = {
+                "style_balanced": ("trend", "meanrev"),
+                "style_sharpe": ("trend", "meanrev"),
+                "style_pick": ("trend", "meanrev"),
+                "trend_only": ("trend",),
+                "meanrev_only": ("meanrev",),
+            }[args.mode]
+            weighting = {
+                "style_sharpe": "sharpe", "style_pick": "pick",
+            }.get(args.mode, "equal")
+            selector = forex.make_style_balanced_selector(
+                backtester=bt, target_vol=args.target_vol, max_leverage=args.max_leverage,
+                style_weighting=weighting, styles=styles,
+            )
+        res = wf.run(prices, selector, bt)
+
+        per_pair_returns[norm] = res.returns
+        per_pair_positions[norm] = res.position
+        m = res.metrics
+        pair_rows.append({
+            "pair": norm,
+            "cost_bps/side": round(cbps, 3),
+            "oos_return": m["total_return"],
+            "cagr": m["cagr"],
+            "sharpe": m["sharpe"],
+            "max_dd": m["max_drawdown"],
+            "calmar": m["calmar"],
+            "%win_q": m["pct_windows_positive"],
+            "trades": m["trades"],
+        })
+        print(f"  {norm}: OOS Sharpe {m['sharpe']:.2f}, return {m['total_return']:+.1%}, "
+              f"maxDD {m['max_drawdown']:.1%}, trades {m['trades']}")
+
+    if not per_pair_returns:
+        raise SystemExit("no pairs produced results")
+
+    # --- Portfolio: equal-risk (1/N) blend across pairs -------------------
+    ret_df = pd.DataFrame(per_pair_returns).sort_index()
+    port_ret = ret_df.mean(axis=1).dropna()          # 1/N portfolio
+    port_equity = (1.0 + port_ret).cumprod()
+    port_metrics = performance_metrics(port_ret, port_equity)
+
+    # Total trades/month across all pairs.
+    monthly = None
+    for norm, pos in per_pair_positions.items():
+        tpm = _trades_per_month(pos)
+        monthly = tpm if monthly is None else monthly.add(tpm, fill_value=0)
+    monthly = monthly.dropna()
+    avg_tpm = float(monthly.mean())
+
+    # Per-quarter portfolio returns.
+    q_ret = port_ret.groupby(port_ret.index.to_period("Q")).apply(lambda r: (1 + r).prod() - 1.0)
+    pct_q_pos = float((q_ret > 0).mean())
+
+    # --- Report -----------------------------------------------------------
+    print("\n=== Per-pair out-of-sample results ===\n")
+    pair_tbl = pd.DataFrame(pair_rows).set_index("pair")
+    print(tabulate(pair_tbl, headers="keys", floatfmt=".4f", tablefmt="github"))
+
+    print("\n=== Portfolio (equal-risk across pairs), OUT-OF-SAMPLE 2021-2024 ===\n")
+    summary = {
+        "total_return": port_metrics["total_return"],
+        "CAGR": port_metrics["cagr"],
+        "ann_vol": port_metrics["ann_vol"],
+        "Sharpe": port_metrics["sharpe"],
+        "Sortino": port_metrics["sortino"],
+        "max_drawdown": port_metrics["max_drawdown"],
+        "Calmar": port_metrics["calmar"],
+        "win_rate(day)": port_metrics.get("win_rate", float("nan")),
+        "pct_quarters_positive": pct_q_pos,
+        "avg_trades_per_month": avg_tpm,
+    }
+    print(tabulate(pd.Series(summary).to_frame("value"), floatfmt=".4f", tablefmt="github"))
+
+    print("\n=== Out-of-sample quarterly returns ===\n")
+    q_tbl = q_ret.to_frame("return")
+    q_tbl["return_%"] = (q_tbl["return"] * 100).round(2)
+    print(tabulate(q_tbl[["return_%"]], headers=["quarter", "return_%"], floatfmt=".2f", tablefmt="github"))
+
+    print(f"\nAvg trades/month: {avg_tpm:.1f} (target >= 10)   "
+          f"| quarters positive: {pct_q_pos:.0%}   "
+          f"| OOS Sharpe: {port_metrics['sharpe']:.2f}")
+
+    # --- Charts -----------------------------------------------------------
+    from newstrat.plotting import matplotlib  # noqa: F401
+    import matplotlib.pyplot as plt
+
+    fig, ax = plt.subplots(figsize=(11, 6))
+    ax.plot(port_equity.index, port_equity.values, color="C0", linewidth=1.6, label="FX confluence portfolio")
+    ax.set_title("OANDA FX confluence portfolio - out-of-sample equity (2021-2024)")
+    ax.set_ylabel("Growth of $1")
+    ax.set_xlabel("Date")
+    ax.grid(True, alpha=0.3)
+    ax.legend(loc="upper left")
+    fig.tight_layout()
+    eq_path = os.path.join(args.outdir, "fx_portfolio_equity.png")
+    fig.savefig(eq_path, dpi=130)
+    print(f"\nSaved portfolio equity -> {eq_path}")
+
+    fig2, ax2 = plt.subplots(figsize=(11, 5))
+    colors = ["C2" if v > 0 else "C3" for v in q_ret.values]
+    ax2.bar([str(p) for p in q_ret.index], q_ret.values * 100, color=colors)
+    ax2.axhline(0, color="black", linewidth=0.8)
+    ax2.set_title("OANDA FX confluence portfolio - out-of-sample quarterly returns")
+    ax2.set_ylabel("Return (%)")
+    ax2.tick_params(axis="x", rotation=45, labelsize=8)
+    fig2.tight_layout()
+    q_path = os.path.join(args.outdir, "fx_quarterly_returns.png")
+    fig2.savefig(q_path, dpi=130)
+    print(f"Saved quarterly returns -> {q_path}")
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
