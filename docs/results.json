@@ -1,0 +1,90 @@
+{
+  "fx_dev": {
+    "total_return": 0.09657060022763408,
+    "cagr": 0.012802156901818407,
+    "sharpe": 0.41545398952770857,
+    "sortino": 0.41851030669202943,
+    "max_dd": -0.06188350283807065,
+    "calmar": 0.20687511719104784,
+    "quarters_positive": 0.7142857142857143,
+    "n_quarters": 28,
+    "n_quarters_pos": 20,
+    "trades": 1235,
+    "win_rate": 0.7781376518218623,
+    "profit_factor": 1.2064332549515604,
+    "trades_per_month": 14.766990291262136
+  },
+  "fx_fwd": {
+    "total_return": 0.048105327633164,
+    "cagr": 0.031304193521778156,
+    "sharpe": 0.91003373837628,
+    "sortino": 0.9460979287283777,
+    "max_dd": -0.023825098179610538,
+    "calmar": 1.3139166640903168,
+    "quarters_positive": 0.7142857142857143,
+    "n_quarters": 7,
+    "n_quarters_pos": 5,
+    "trades": 293,
+    "win_rate": 0.8054607508532423,
+    "profit_factor": 1.5677683753784708,
+    "trades_per_month": 15.421052631578947
+  },
+  "commodities_fwd": {
+    "total_return": 0.07968122538096645,
+    "cagr": 0.052029043480600334,
+    "sharpe": 1.049084333180227,
+    "sortino": 0.9964212601477943,
+    "max_dd": -0.048352766533867,
+    "calmar": 1.0760303331177217,
+    "quarters_positive": 0.42857142857142855,
+    "n_quarters": 7,
+    "n_quarters_pos": 3,
+    "trades": 60,
+    "win_rate": 0.26666666666666666,
+    "profit_factor": 2.295204064314741
+  },
+  "crypto_fwd": {
+    "total_return": -0.024558625616945107,
+    "cagr": -0.017753201354987924,
+    "sharpe": -0.23947127927818296,
+    "sortino": -0.23370068600984462,
+    "max_dd": -0.09172607895515617,
+    "calmar": -0.19354584385611057,
+    "quarters_positive": 0.42857142857142855,
+    "n_quarters": 7,
+    "n_quarters_pos": 3,
+    "trades": 105,
+    "win_rate": 0.26666666666666666,
+    "profit_factor": 0.7911501461988938
+  },
+  "multi_fwd": {
+    "total_return": 0.06774945174995062,
+    "cagr": 0.04324238374098477,
+    "sharpe": 1.3723942467903079,
+    "sortino": 1.3676095128540184,
+    "max_dd": -0.02532514498140015,
+    "calmar": 1.7074881021507988,
+    "quarters_positive": 0.5714285714285714,
+    "n_quarters": 7,
+    "n_quarters_pos": 4
+  },
+  "multi_full": {
+    "total_return": 0.12815044277982124,
+    "cagr": 0.01376144525498435,
+    "sharpe": 0.4844267457135497,
+    "sortino": 0.47142231874839763,
+    "max_dd": -0.06188350283807065,
+    "calmar": 0.2223766371304749,
+    "quarters_positive": 0.5428571428571428,
+    "n_quarters": 35,
+    "n_quarters_pos": 19
+  },
+  "spy": {
+    "buyhold_sharpe": 0.6119600595561229,
+    "buyhold_maxdd": -0.5518943627632138,
+    "best_sharpe": 0.8611780205656037,
+    "best_name": "Vol-target ensemble @15%",
+    "best_maxdd": -0.10587872143578181
+  },
+  "generated_utc": "2026-07-16 06:27 UTC"
+}

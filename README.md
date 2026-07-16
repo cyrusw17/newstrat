@@ -106,6 +106,19 @@ research/
 tests/             pytest unit tests
 ```
 
+## Results website (GitHub Pages)
+
+A generated results site lives in [`docs/`](docs/) (served by GitHub Pages from the
+`docs/` folder). It summarizes the strategies, the tuning iterations, the risk
+calculations, the win rate, and the 2025–2026 forward test. Regenerate it with:
+
+```bash
+python scripts/build_report.py     # rebuilds docs/index.html + docs/assets/*
+```
+
+To publish: in the repo's **Settings → Pages**, set the source to
+**Deploy from a branch**, branch `main` (or this PR's branch), folder `/docs`.
+
 ## Testing
 
 ```bash
