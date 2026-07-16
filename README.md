@@ -48,9 +48,9 @@ python scripts/run_backtest.py --symbol AAPL --source yahoo --strategy sma
 # Confluence analysis: strategy correlations + combined strategies
 python scripts/confluence_analysis.py --symbol SPY --source auto --start 2005-01-01
 
-# Forex walk-forward on OANDA (train from 2020, 3-month OOS steps to 2024)
-python scripts/forex_walkforward.py --start 2020-01-01 --end 2024-12-31 \
-    --account spread_only --target-vol 0.10 --max-leverage 3.0
+# Forex walk-forward on OANDA (rolling train, 3-month OOS steps, 2018->2024)
+python scripts/forex_walkforward.py --start 2017-01-01 --end 2024-12-31 \
+    --universe extended --account spread_only --target-vol 0.10 --max-leverage 3.0
 ```
 
 Available strategy keys: `buy_and_hold`, `sma`, `momentum`, `mean_reversion`,

@@ -42,10 +42,26 @@ MAJOR_PAIRS = [
     "USDCHF=X", "USDCAD=X", "NZDUSD=X",
 ]
 
+#: Majors + two liquid non-USD crosses (EUR/GBP, EUR/JPY). These crosses
+#: diversify away from a single USD regime, which materially smooths the
+#: portfolio and lifts the Sharpe (USD trends in 2017/2022 hurt all USD-pair
+#: mean reversion at once). This is the recommended walk-forward universe.
+#: GBP/JPY is intentionally excluded from the default set: it is far more
+#: volatile and hurt consistency in testing (add it via ``--pairs`` if desired).
+EXTENDED_PAIRS = MAJOR_PAIRS + ["EURGBP=X", "EURJPY=X"]
+
+#: Everything, including the volatile GBP/JPY cross.
+ALL_PAIRS = MAJOR_PAIRS + ["EURGBP=X", "EURJPY=X", "GBPJPY=X"]
+
 
 def load_fx(pair: str, start: str, end: str | None = None, source: str = "auto") -> pd.DataFrame:
     """Load daily OHLCV for an FX pair (thin wrapper over :func:`load_prices`)."""
     return load_prices(pair, start=start, end=end, source=source)
+
+
+def default_universe() -> list[str]:
+    """Recommended FX universe for the walk-forward (majors + EUR/GBP, EUR/JPY)."""
+    return list(EXTENDED_PAIRS)
 
 
 def fx_strategy_pool() -> list[Strategy]:

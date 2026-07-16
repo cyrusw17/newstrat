@@ -46,7 +46,9 @@ def _trades_per_month(position: pd.Series) -> pd.Series:
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="Forex walk-forward on OANDA.")
-    p.add_argument("--start", default="2020-01-01")
+    # Data starts in 2017 so the rolling 12-month train warms up before the
+    # first out-of-sample quarter in 2018 (extend earlier for more history).
+    p.add_argument("--start", default="2017-01-01")
     p.add_argument("--end", default="2024-12-31")
     p.add_argument("--source", default="auto", choices=["auto", "yahoo", "stooq", "synthetic"])
     p.add_argument("--account", default="spread_only", choices=["spread_only", "core"])
@@ -73,11 +75,14 @@ def main(argv=None) -> int:
     p.add_argument("--follow-trend", type=float, default=0.0, help="Position to take with the trend when a fade is blocked.")
     p.add_argument("--tf-window", type=int, default=100, help="Trend-filter lookback (meanrev_tf).")
     p.add_argument("--pairs", nargs="*", default=None, help="Override the pair list.")
+    p.add_argument("--universe", default="extended", choices=["majors", "extended", "all"],
+                   help="majors (7 USD pairs), extended (majors + EURGBP,EURJPY), or all (+GBPJPY).")
     p.add_argument("--outdir", default="out")
     args = p.parse_args(argv)
 
     os.makedirs(args.outdir, exist_ok=True)
-    pairs = args.pairs or forex.MAJOR_PAIRS
+    _universe = {"majors": forex.MAJOR_PAIRS, "extended": forex.EXTENDED_PAIRS, "all": forex.ALL_PAIRS}
+    pairs = args.pairs or _universe[args.universe]
 
     wf = WalkForward(
         test_months=args.test_months,
@@ -195,7 +200,8 @@ def main(argv=None) -> int:
     pair_tbl = pd.DataFrame(pair_rows).set_index("pair")
     print(tabulate(pair_tbl, headers="keys", floatfmt=".4f", tablefmt="github"))
 
-    print("\n=== Portfolio (equal-risk across pairs), OUT-OF-SAMPLE 2021-2024 ===\n")
+    oos_lo, oos_hi = port_ret.index.min().date(), port_ret.index.max().date()
+    print(f"\n=== Portfolio (equal-risk across pairs), OUT-OF-SAMPLE {oos_lo} -> {oos_hi} ===\n")
     summary = {
         "total_return": port_metrics["total_return"],
         "CAGR": port_metrics["cagr"],
@@ -225,7 +231,7 @@ def main(argv=None) -> int:
 
     fig, ax = plt.subplots(figsize=(11, 6))
     ax.plot(port_equity.index, port_equity.values, color="C0", linewidth=1.6, label="FX confluence portfolio")
-    ax.set_title("OANDA FX confluence portfolio - out-of-sample equity (2021-2024)")
+    ax.set_title(f"OANDA FX confluence portfolio - out-of-sample equity ({oos_lo.year}-{oos_hi.year})")
     ax.set_ylabel("Growth of $1")
     ax.set_xlabel("Date")
     ax.grid(True, alpha=0.3)
@@ -239,7 +245,7 @@ def main(argv=None) -> int:
     colors = ["C2" if v > 0 else "C3" for v in q_ret.values]
     ax2.bar([str(p) for p in q_ret.index], q_ret.values * 100, color=colors)
     ax2.axhline(0, color="black", linewidth=0.8)
-    ax2.set_title("OANDA FX confluence portfolio - out-of-sample quarterly returns")
+    ax2.set_title(f"OANDA FX confluence portfolio - out-of-sample quarterly returns ({oos_lo.year}-{oos_hi.year})")
     ax2.set_ylabel("Return (%)")
     ax2.tick_params(axis="x", rotation=45, labelsize=8)
     fig2.tight_layout()
