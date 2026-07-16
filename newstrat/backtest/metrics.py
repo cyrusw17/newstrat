@@ -125,6 +125,8 @@ def trade_stats(position: pd.Series, returns: pd.Series) -> dict:
         "payoff_ratio": float(avg_win / abs(avg_loss)) if avg_loss != 0 else float("nan"),
         "profit_factor": float(gross_win / gross_loss) if gross_loss > 0 else float("inf"),
         "expectancy": float(pnls.mean()),
+        "worst_trade": float(pnls.min()),
+        "best_trade": float(pnls.max()),
     }
 
 

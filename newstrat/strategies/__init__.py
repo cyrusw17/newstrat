@@ -16,6 +16,7 @@ from newstrat.strategies.combinators import (
     TrendFilter,
     EfficiencyGate,
     VolatilityTarget,
+    RiskSizer,
 )
 
 #: Registry used by the CLI (``scripts/run_backtest.py``).
@@ -96,6 +97,7 @@ __all__ = [
     "TrendFilter",
     "EfficiencyGate",
     "VolatilityTarget",
+    "RiskSizer",
     "REGISTRY",
     "default_suite",
     "confluence_suite",

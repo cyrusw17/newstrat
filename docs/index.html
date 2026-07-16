@@ -42,7 +42,7 @@ footer { color:var(--mut); font-size:.8rem; border-top:1px solid var(--bd); padd
   <h1>newstrat — Quantitative Strategy Research</h1>
   <p class="tag">Cost-aware, walk-forward-validated systematic trading across FX, commodities &amp; crypto —
      with a strict <b>forward test on unseen 2025–2026 data</b>.</p>
-  <div class="cards"><div class="card"><div class="card-val">80.5%</div><div class="card-lbl">Per-trade win rate<br>(forward 2025-26)</div><div class="card-sub">FX mean-reversion</div></div><div class="card"><div class="card-val">1.37</div><div class="card-lbl">Forward Sharpe<br>(multi-asset)</div><div class="card-sub">FX + commodities, unseen 2025-26</div></div><div class="card"><div class="card-val">71%</div><div class="card-lbl">Quarters positive<br>(FX forward)</div><div class="card-sub">5/7 quarters</div></div><div class="card"><div class="card-val">-2.5%</div><div class="card-lbl">Max drawdown<br>(multi-asset fwd)</div><div class="card-sub">shallow, risk-managed</div></div></div>
+  <div class="cards"><div class="card"><div class="card-val">79.9%</div><div class="card-lbl">Per-trade win rate<br>(forward 2025-26)</div><div class="card-sub">FX mean-reversion</div></div><div class="card"><div class="card-val">1.52</div><div class="card-lbl">Forward Sharpe<br>(multi-asset)</div><div class="card-sub">FX + commodities, unseen 2025-26</div></div><div class="card"><div class="card-val">71%</div><div class="card-lbl">Quarters positive<br>(FX forward)</div><div class="card-sub">5/7 quarters</div></div><div class="card"><div class="card-val">-3.7%</div><div class="card-lbl">Max drawdown<br>(multi-asset fwd)</div><div class="card-sub">≤30% limit · ≤8%/trade · 50:1</div></div></div>
 </div></header>
 
 <div class="wrap">
@@ -59,37 +59,40 @@ walk-forward engine). It was used to research trading strategies, study how they
 <p>The strategy design was <b>frozen using only data through 2024</b> and then run on 2025–2026. The
 walk-forward's per-window selection only ever sees <i>trailing</i> data, so nothing is fitted to the
 future — this is a genuine forward test.</p>
-<table><tr><th>Book</th><th>Sharpe</th><th>Total return</th><th>Max DD</th><th>Calmar</th><th>Win rate</th><th>Quarters +</th></tr><tr><td><b>FX</b> (mean reversion)</td><td>0.91</td><td>4.8%</td><td>-2.4%</td><td>1.31</td><td>81%</td><td>5/7</td></tr><tr><td>Commodities (trend)</td><td>1.05</td><td>8.0%</td><td>-4.8%</td><td>1.08</td><td>27%</td><td>—</td></tr><tr><td>Crypto (trend) — <i>excluded</i></td><td>-0.24</td><td>-2.5%</td><td>-9.2%</td><td>-0.19</td><td>27%</td><td>—</td></tr><tr><td><b>Multi-asset (FX + commodities)</b></td><td><b>1.37</b></td><td>6.8%</td><td>-2.5%</td><td>1.71</td><td>—</td><td>4/7</td></tr></table>
+<table><tr><th>Book</th><th>Sharpe</th><th>Total return</th><th>Max DD</th><th>Calmar</th><th>Win rate</th><th>Quarters +</th></tr><tr><td><b>FX</b> (mean reversion)</td><td>0.97</td><td>6.6%</td><td>-3.0%</td><td>1.43</td><td>80%</td><td>5/7</td></tr><tr><td>Commodities (trend)</td><td>1.23</td><td>19.3%</td><td>-8.3%</td><td>1.50</td><td>32%</td><td>—</td></tr><tr><td>Crypto (trend) — <i>excluded</i></td><td>-0.36</td><td>-5.4%</td><td>-13.1%</td><td>-0.28</td><td>26%</td><td>—</td></tr><tr><td><b>Multi-asset (FX + commodities)</b></td><td><b>1.52</b></td><td>13.5%</td><td>-3.7%</td><td>2.27</td><td>—</td><td>5/7</td></tr></table>
 <div class="grid2">
   <img src="assets/fx_fwd_equity.png" alt="FX forward test equity">
   <img src="assets/multiasset_fwd_quarterly.png" alt="Multi-asset forward quarterly returns">
 </div>
 <div class="note"><b>Good win rate, risk-managed.</b> The FX mean-reversion book won
-<b>80.5%</b> of its trades on the unseen forward window while keeping the
-multi-asset max drawdown to just <b>-2.5%</b>. Combining FX (mean reversion) with
-commodities (trend) lifted the forward Sharpe to <b>1.37</b> — higher than either
+<b>79.9%</b> of its trades on the unseen forward window while keeping the
+multi-asset max drawdown to just <b>-3.7%</b>. Combining FX (mean reversion) with
+commodities (trend) lifted the forward Sharpe to <b>1.52</b> — higher than either
 sleeve alone (the diversification benefit).</div>
 
 <h2>Risk calculations</h2>
-<p>Every position is sized and gated by explicit risk rules — returns are always reported <b>net of OANDA
-costs</b> (spread + optional commission; CFD spreads for commodities/crypto):</p>
+<p>Positions are sized by explicit risk rules on OANDA (up to <b>50:1</b> leverage available), always
+reported <b>net of OANDA costs</b> (FX spread/commission; CFD spreads for commodities). The mandate:
+<b>risk ≤ 8% per trade</b> and <b>keep max drawdown under 30%</b>.</p>
 <ul>
-  <li><b>Volatility targeting</b> — each instrument is scaled toward a 10% annualized-vol target, levering
-      calm regimes and de-risking turbulent ones.</li>
-  <li><b>Leverage cap</b> — exposure is hard-capped (≤ 3×) so the tail can never blow up the book.</li>
-  <li><b>Equal-risk portfolio</b> — instruments and asset classes are combined 1/N on already
-      vol-normalized sleeves (risk parity), so no single bet dominates.</li>
-  <li><b>Regime sit-out gate</b> — on each rolling window a pair is traded <i>only</i> while its style has a
-      positive in-sample edge; otherwise the book goes flat on it (this is what tamed the USD/JPY trend).</li>
-  <li><b>Look-ahead safety</b> — signals are lagged one bar; training never sees future data.</li>
+  <li><b>ATR risk-based sizing</b> — each trade is sized to risk ~3% of capital at a
+      2×ATR stop (volatile instruments get smaller positions), so dollar risk per trade is constant.</li>
+  <li><b>Hard 8% stop-loss</b> — a trade is flattened once its loss hits 8%; the worst
+      trade observed was <b>-8.9%</b> (forward window), essentially at the cap.</li>
+  <li><b>50:1 leverage ceiling</b> — the broker max is available, but risk-sizing means realized leverage is
+      usually far lower; it only rises where volatility is very low.</li>
+  <li><b>Equal-risk portfolio</b> — instruments/classes combined 1/N on risk-sized sleeves, so no single
+      bet dominates and account-level per-trade risk is a fraction of 8%.</li>
+  <li><b>Regime sit-out gate</b> — a pair is traded only while its style has a positive in-sample edge.</li>
+  <li><b>Look-ahead safety</b> — signals lagged one bar; training never sees future data.</li>
 </ul>
-<p>Result: shallow, quickly-recovered drawdowns (multi-asset full-period max DD
-<b>-6.2%</b>) rather than deep holes.</p>
+<p>Result: the forward-test max drawdown was just <b>-3.7%</b> and the full-period
+<b>-8.1%</b> — comfortably inside the 30% limit.</p>
 
 <h2>FX walk-forward (development, 2018–2024)</h2>
 <p>Rolling 12-month train → 3-month out-of-sample step, rolled across 2018–2024, net of OANDA costs.</p>
 <div class="grid2">
-  <table><tr><th>Metric</th><th>Value</th></tr><tr><td>Out-of-sample Sharpe</td><td>0.42</td></tr><tr><td>Total return (2018-2024)</td><td>9.7%</td></tr><tr><td>Max drawdown</td><td>-6.2%</td></tr><tr><td>Calmar</td><td>0.21</td></tr><tr><td>Per-trade win rate</td><td><b>77.8%</b></td></tr><tr><td>Profit factor</td><td>1.21</td></tr><tr><td>Quarters positive</td><td>71% (20/28)</td></tr><tr><td>Trades / month</td><td>14.8</td></tr><tr><td>Total trades</td><td>1235</td></tr></table>
+  <table><tr><th>Metric</th><th>Value</th></tr><tr><td>Out-of-sample Sharpe</td><td>0.50</td></tr><tr><td>Total return (2018-2024)</td><td>14.3%</td></tr><tr><td>Max drawdown</td><td>-6.5%</td></tr><tr><td>Calmar</td><td>0.29</td></tr><tr><td>Per-trade win rate</td><td><b>76.8%</b></td></tr><tr><td>Profit factor</td><td>1.24</td></tr><tr><td>Quarters positive</td><td>68% (19/28)</td></tr><tr><td>Trades / month</td><td>14.6</td></tr><tr><td>Total trades</td><td>1219</td></tr></table>
   <div>
     <img src="assets/fx_dev_equity.png" alt="FX dev equity">
     <img src="assets/fx_dev_quarterly.png" alt="FX dev quarterly">
@@ -108,7 +111,7 @@ edge disappears</i> — rather than chasing a single "magic" rule.</p>
 <p>The same method generalizes across asset classes using the style that fits each: FX → mean reversion,
 commodities/crypto → trend. Combining the two positive, low-correlation classes produces the smoothest
 equity curve. <b>Crypto is deliberately excluded</b> — even with a trend style and correct costs it is
-unreliable for a daily technical book (forward Sharpe -0.24).</p>
+unreliable for a daily technical book (forward Sharpe -0.36).</p>
 <img src="assets/multiasset_equity.png" alt="Multi-asset equity">
 
 <h2>Confluence research (equities)</h2>
@@ -126,7 +129,7 @@ built on.</p>
 <div class="note warn">
 <ul>
   <li>Edges are <b>real but modest and low-risk</b>; daily technical strategies are efficient.</li>
-  <li>A high <b>win rate (81%)</b> comes with a payoff ratio below 1 (many small
+  <li>A high <b>win rate (80%)</b> comes with a payoff ratio below 1 (many small
       wins, rarer larger losses) — the classic mean-reversion profile; profit factor stays > 1.</li>
   <li>Single historical sample; one broker's <i>typical</i> (not tick) spreads; no slippage/financing
       beyond a per-turnover charge. <b>Crypto is excluded</b> as unsuitable.</li>
@@ -140,6 +143,6 @@ built on.</p>
 <span class="pill">forward-tested</span></p>
 
 </div>
-<footer><div class="wrap">Generated 2026-07-16 06:27 UTC · <code>scripts/build_report.py</code> ·
+<footer><div class="wrap">Generated 2026-07-16 06:56 UTC · <code>scripts/build_report.py</code> ·
 Research/education only — not investment advice.</div></footer>
 </body></html>

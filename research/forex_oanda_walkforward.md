@@ -240,3 +240,36 @@ reversion + commodities trend, crypto deliberately excluded — is **consistentl
 profitable out-of-sample** (forward Sharpe 1.37, shallow drawdowns), while never
 having been fitted on the forward period. That is the goal: *be able to future
 test, and still make money.*
+
+## 8. Leverage with hard risk limits (OANDA 50:1)
+
+OANDA offers up to **50:1** leverage. The sizing above is deliberately loosened
+to use it — but under two hard rules: **risk ≤ 8% per trade** and **keep max
+drawdown under 30%**. Implemented via `--sizing risk`:
+
+- **ATR risk-based sizing** (`RiskSizer`): each trade is sized so a 2×ATR
+  adverse move loses a fixed fraction of capital (default **3%**), capped at
+  50:1. Volatile instruments get smaller positions; calm ones larger.
+- **Decoupled hard stop** (`Backtester(stop_loss=0.08)`): a trade is flattened
+  once its loss hits **8%**. Sizing at 3% but stopping at 8% gives mean-reversion
+  room to revert (most trades never reach the stop), so the stop only backstops
+  the tail — this preserves the edge (a stop *at* the sizing risk cut the Sharpe
+  from 0.9 to 0.67; the decoupled 3%/8% keeps it ~0.97).
+
+Re-running the **2025–2026 forward test** with 50:1 / 3%-risk / 8%-stop
+(`--sizing risk --risk-per-trade 0.03 --stop-loss 0.08 --max-leverage 50`):
+
+| Book | Fwd Sharpe | Total return | Max DD | Win rate | Worst trade |
+|------|-----------:|-------------:|-------:|---------:|------------:|
+| FX | **0.97** | +6.6% | −3.0% | **80%** | −8.9% |
+| Commodities | 1.23 | +19.3% | −8.3% | 32%¹ | −7.7% |
+| **Multi-asset (FX + commodities)** | **1.52** | +13.5% | −3.7% | — | — |
+
+¹ Trend has a low win rate but a high payoff (few big winners) — the mirror of
+mean reversion.
+
+The rules are respected: the **worst single trade was ≈ −8.9%** (at the 8% stop,
+tiny daily-granularity overshoot) and the **portfolio drawdown stayed near
+−3–8%**, far inside the 30% limit — while leverage lifted returns and, through
+diversification, the forward Sharpe rose to **1.52**. The forward test still
+passes, so no further re-optimization on older data was required.

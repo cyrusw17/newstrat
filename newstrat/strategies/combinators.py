@@ -230,6 +230,49 @@ class TrendFilter(Strategy):
         return out.rename("signal")
 
 
+class RiskSizer(Strategy):
+    """Size a base signal so each trade risks a fixed fraction of capital.
+
+    Position leverage is set from an **ATR-based stop**: if price moves against
+    the position by ``atr_mult × ATR`` (the stop distance), the loss equals
+    ``risk_per_trade`` of capital. Formally ::
+
+        stop_fraction = atr_mult * ATR / price
+        leverage      = risk_per_trade / stop_fraction   (capped at max_leverage)
+        position      = base_signal * leverage
+
+    This is textbook risk-based sizing: volatile instruments get *smaller*
+    positions, calm ones larger, so the dollar risk per trade is constant. The
+    leverage cap models a broker limit (e.g. OANDA 50:1). Per-trade risk is
+    bounded by ``risk_per_trade`` at the stop distance.
+    """
+
+    def __init__(
+        self,
+        base: Strategy,
+        risk_per_trade: float = 0.02,
+        atr_window: int = 14,
+        atr_mult: float = 2.0,
+        max_leverage: float = 50.0,
+        name: Optional[str] = None,
+    ) -> None:
+        self.base = base
+        self.risk_per_trade = risk_per_trade
+        self.atr_window = atr_window
+        self.atr_mult = atr_mult
+        self.max_leverage = max_leverage
+        b = getattr(base, "name", base.__class__.__name__)
+        self.name = name or f"Risk({b},{risk_per_trade:.0%}/trade)"
+
+    def generate_signals(self, prices: pd.DataFrame) -> pd.Series:
+        base = self.base.generate_signals(prices).reindex(prices.index).ffill().fillna(0.0)
+        atr = ind.atr(prices["high"], prices["low"], prices["close"], self.atr_window)
+        stop_frac = (self.atr_mult * atr / prices["close"]).replace(0.0, np.nan)
+        lev = (self.risk_per_trade / stop_frac).clip(upper=self.max_leverage)
+        lev = lev.fillna(0.0)
+        return (base * lev).rename("signal")
+
+
 class EfficiencyGate(Strategy):
     """Gate a strategy by Kaufman's Efficiency Ratio (a range/trend regime).
 

@@ -40,6 +40,26 @@ def test_metrics_present_for_full_suite():
     assert not table["sharpe"].isna().all()
 
 
+def test_stop_loss_caps_trade_loss():
+    # Construct a steady down-trend; a long position should be stopped out.
+    idx = pd.bdate_range("2020-01-01", periods=60)
+    close = pd.Series(100.0 * (0.99 ** np.arange(60)), index=idx)  # -1%/day
+    prices = pd.DataFrame({"open": close, "high": close, "low": close,
+                           "close": close, "volume": 1.0}, index=idx)
+
+    class AlwaysLong(SMACrossover):
+        def __init__(self):
+            self.name = "AlwaysLong"
+        def generate_signals(self, p):
+            return pd.Series(1.0, index=p.index)
+
+    no_stop = Backtester(cost_bps=0.0).run(AlwaysLong(), prices)
+    stopped = Backtester(cost_bps=0.0, stop_loss=0.08).run(AlwaysLong(), prices)
+    # With a stop the total loss is much smaller and the position goes flat.
+    assert stopped.equity.iloc[-1] > no_stop.equity.iloc[-1]
+    assert (stopped.position.iloc[-5:] == 0).all()
+
+
 def test_positions_bounded():
     prices = load_synthetic(start="2015-01-01", end="2019-01-01", seed=4)
     bt = Backtester()

@@ -63,11 +63,15 @@ class Backtester:
         periods_per_year: int = TRADING_DAYS,
         price_col: str = "close",
         max_leverage: float = 1.0,
+        stop_loss: float | None = None,
     ) -> None:
         self.cost_bps = float(cost_bps)
         self.periods_per_year = int(periods_per_year)
         self.price_col = price_col
         self.max_leverage = float(max_leverage)
+        # Per-trade stop: flatten the position for the rest of a trade once its
+        # cumulative loss since entry breaches this fraction (e.g. 0.08 = 8%).
+        self.stop_loss = None if stop_loss is None else float(stop_loss)
 
     def run(self, strategy, prices: pd.DataFrame) -> BacktestResult:
         """Run ``strategy`` over ``prices`` and return a :class:`BacktestResult`."""
@@ -83,6 +87,10 @@ class Backtester:
         position = raw_signal.shift(1).fillna(0.0)
 
         asset_returns = prices[self.price_col].pct_change().fillna(0.0)
+
+        if self.stop_loss is not None:
+            position = self._apply_stop(position, asset_returns)
+
         gross = position * asset_returns
 
         turnover = position.diff().abs().fillna(position.abs())
@@ -108,6 +116,35 @@ class Backtester:
             equity=equity,
             metrics=metrics,
         )
+
+    def _apply_stop(self, position: pd.Series, asset_returns: pd.Series) -> pd.Series:
+        """Flatten a trade for its remainder once cumulative loss breaches the stop.
+
+        A "trade" is a run of constant position sign. Cumulative trade PnL is
+        compounded from the (gross) per-bar returns; when it drops to
+        ``-stop_loss`` the position is forced flat until the sign changes (a new
+        trade). This caps per-trade loss at ~``stop_loss`` (plus at most one
+        bar's move — the standard daily-stop approximation).
+        """
+        pos = position.to_numpy(dtype=float).copy()
+        ar = asset_returns.to_numpy(dtype=float)
+        eff = pos.copy()
+        prev_sign = 0.0
+        cum = 0.0
+        stopped = False
+        for t in range(len(pos)):
+            s = np.sign(pos[t])
+            if s != prev_sign:      # new trade (or gone flat): reset
+                cum = 0.0
+                stopped = False
+                prev_sign = s
+            if stopped or s == 0.0:
+                eff[t] = 0.0
+                continue
+            cum = (1.0 + cum) * (1.0 + eff[t] * ar[t]) - 1.0
+            if cum <= -self.stop_loss:
+                stopped = True      # remainder of this trade is flat
+        return pd.Series(eff, index=position.index)
 
     def compare(self, strategies, prices: pd.DataFrame) -> pd.DataFrame:
         """Run several strategies and return a metrics table (one row each)."""

@@ -8,6 +8,8 @@ from newstrat.strategies import (
     Momentum,
     TrendFilter,
     EfficiencyGate,
+    RiskSizer,
+    BuyAndHold,
     Flat,
 )
 from newstrat import forex
@@ -80,6 +82,19 @@ def test_trend_and_adaptive_selectors_run():
         strat = sel(prices)
         sig = strat.generate_signals(prices)
         assert len(sig) == len(prices)
+
+
+def test_risk_sizer_caps_leverage_and_scales_inversely_with_vol():
+    prices = _prices()
+    rs = RiskSizer(BuyAndHold(), risk_per_trade=0.03, atr_mult=2.0, max_leverage=50.0)
+    sig = rs.generate_signals(prices).dropna()
+    # Never exceeds the leverage cap, and is non-negative for an always-long base.
+    assert sig.max() <= 50.0 + 1e-9
+    assert (sig >= -1e-9).all()
+    # Higher per-trade risk -> larger positions everywhere.
+    rs_big = RiskSizer(BuyAndHold(), risk_per_trade=0.06, atr_mult=2.0, max_leverage=50.0)
+    big = rs_big.generate_signals(prices).dropna()
+    assert big.mean() > sig.mean()
 
 
 def test_asset_classes_metadata_wellformed():

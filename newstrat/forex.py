@@ -33,8 +33,18 @@ from newstrat.strategies import (
     TrendFilter,
     EfficiencyGate,
     VolatilityTarget,
+    RiskSizer,
     Flat,
 )
+
+
+def _size(core, sizing, target_vol, max_leverage, risk_per_trade, atr_mult, label):
+    """Wrap a core strategy in the chosen position sizer."""
+    if sizing == "risk":
+        return RiskSizer(core, risk_per_trade=risk_per_trade, atr_mult=atr_mult,
+                         max_leverage=max_leverage, name=f"Risk-{label}@{risk_per_trade:.0%}")
+    return VolatilityTarget(core, target_vol=target_vol, max_leverage=max_leverage,
+                            name=f"VT-{label}@{target_vol:.0%}")
 
 #: Default liquid FX universe (Yahoo Finance symbols).
 MAJOR_PAIRS = [
@@ -398,6 +408,9 @@ def make_meanrev_selector(
     er_window: int = 20,
     er_max: float | None = None,
     top_k: int = 4,
+    sizing: str = "vol",
+    risk_per_trade: float = 0.02,
+    atr_mult: float = 2.0,
 ) -> Callable[[pd.DataFrame], Strategy]:
     """Pure mean-reversion confluence with a per-window in-sample edge gate.
 
@@ -423,10 +436,7 @@ def make_meanrev_selector(
             core = EfficiencyGate(
                 blend, window=er_window, threshold=er_max, regime="range", name="ER-meanrev",
             )
-        return VolatilityTarget(
-            core, target_vol=target_vol, max_leverage=max_leverage,
-            name=f"VT-MeanRev@{target_vol:.0%}",
-        )
+        return _size(core, sizing, target_vol, max_leverage, risk_per_trade, atr_mult, "MeanRev")
 
     return select_fn
 
@@ -437,6 +447,9 @@ def make_trend_selector(
     max_leverage: float = 3.0,
     min_is_sharpe: float = 0.3,
     top_k: int = 4,
+    sizing: str = "vol",
+    risk_per_trade: float = 0.02,
+    atr_mult: float = 2.0,
 ) -> Callable[[pd.DataFrame], Strategy]:
     """Trend-following counterpart of :func:`make_meanrev_selector`.
 
@@ -453,10 +466,7 @@ def make_trend_selector(
             return Flat(name="Flat (no in-sample trend edge)")
         chosen = [t for t in scored if t[0] > 0][:top_k] or scored[:1]
         blend = _inv_vol_blend(chosen, name="trend-blend")
-        return VolatilityTarget(
-            blend, target_vol=target_vol, max_leverage=max_leverage,
-            name=f"VT-Trend@{target_vol:.0%}",
-        )
+        return _size(blend, sizing, target_vol, max_leverage, risk_per_trade, atr_mult, "Trend")
 
     return select_fn
 

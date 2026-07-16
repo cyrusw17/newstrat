@@ -58,7 +58,16 @@ def main(argv=None) -> int:
     p.add_argument("--rolling", dest="anchored", action="store_false")
     p.add_argument("--train-months", type=int, default=12, help="Rolling train length (if --rolling).")
     p.add_argument("--target-vol", type=float, default=0.10)
-    p.add_argument("--max-leverage", type=float, default=3.0)
+    p.add_argument("--max-leverage", type=float, default=3.0,
+                   help="Leverage cap (e.g. 50 for OANDA 50:1).")
+    p.add_argument("--sizing", default="vol", choices=["vol", "risk"],
+                   help="Position sizing: 'vol' (volatility target) or 'risk' (%-per-trade via ATR stop).")
+    p.add_argument("--risk-per-trade", type=float, default=0.02,
+                   help="Fraction of capital targeted per trade for ATR-based sizing (risk sizing).")
+    p.add_argument("--atr-mult", type=float, default=2.0, help="ATR stop distance multiple (risk sizing).")
+    p.add_argument("--stop-loss", type=float, default=None,
+                   help="Hard per-trade stop (fraction). Defaults to --risk-per-trade; set higher than "
+                        "the sizing risk so it only backstops the tail (preserves mean-reversion edge).")
     p.add_argument("--top-k", type=int, default=5)
     p.add_argument("--min-sharpe", type=float, default=0.3)
     p.add_argument("--mode", default=None,
@@ -134,7 +143,11 @@ def main(argv=None) -> int:
         else:
             med_price = float(prices["close"].median())
             cbps = cost_model.oanda_cost_bps(norm, price=med_price, account=args.account)
-        bt = Backtester(cost_bps=cbps, max_leverage=args.max_leverage, periods_per_year=periods_per_year)
+        stop = None
+        if args.sizing == "risk":
+            stop = args.stop_loss if args.stop_loss is not None else args.risk_per_trade
+        bt = Backtester(cost_bps=cbps, max_leverage=args.max_leverage,
+                        periods_per_year=periods_per_year, stop_loss=stop)
 
         if args.mode == "topk":
             selector = forex.make_confluence_selector(
@@ -165,6 +178,7 @@ def main(argv=None) -> int:
                 backtester=bt, target_vol=args.target_vol, max_leverage=args.max_leverage,
                 min_is_sharpe=args.min_is_sharpe, er_window=args.er_window,
                 er_max=(args.er_max if args.er_max < 0.999 else None),
+                sizing=args.sizing, risk_per_trade=args.risk_per_trade, atr_mult=args.atr_mult,
             )
         elif args.mode == "adaptive":
             selector = forex.make_adaptive_selector(
@@ -175,6 +189,7 @@ def main(argv=None) -> int:
             selector = forex.make_trend_selector(
                 backtester=bt, target_vol=args.target_vol, max_leverage=args.max_leverage,
                 min_is_sharpe=args.min_is_sharpe,
+                sizing=args.sizing, risk_per_trade=args.risk_per_trade, atr_mult=args.atr_mult,
             )
         else:
             styles = {
@@ -266,6 +281,27 @@ def main(argv=None) -> int:
     print(f"\nAvg trades/month: {avg_tpm:.1f} (target >= 10)   "
           f"| quarters positive: {pct_q_pos:.0%}   "
           f"| OOS Sharpe: {port_metrics['sharpe']:.2f}")
+
+    # --- Per-trade risk check (pooled across instruments, reported window) ---
+    from newstrat.backtest.metrics import trade_stats
+    all_worst = []
+    pooled_n = pooled_win = 0
+    for norm, pos in positions_for_trades.items():
+        rr = per_pair_returns[norm]
+        if args.oos_start:
+            rr = rr[rr.index >= pd.to_datetime(args.oos_start)]
+        st = trade_stats(pos, rr)
+        if st["trades"] > 0:
+            all_worst.append(st["worst_trade"])
+            pooled_n += st["trades"]
+            pooled_win += round(st["win_rate"] * st["trades"])
+    if pooled_n:
+        _stop_ref = (args.stop_loss if args.stop_loss is not None else args.risk_per_trade) \
+            if args.sizing == "risk" else None
+        cap_txt = f"(stop -{_stop_ref:.0%})" if _stop_ref else "(vol-target sizing)"
+        print(f"Risk check: per-trade win rate {pooled_win / pooled_n:.1%} | "
+              f"worst single-instrument trade {min(all_worst):.1%} {cap_txt} | "
+              f"portfolio max drawdown {port_metrics['max_drawdown']:.1%} (target > -30%)")
 
     # --- Charts -----------------------------------------------------------
     from newstrat.plotting import matplotlib  # noqa: F401

@@ -25,6 +25,13 @@ research.
   window; the walk-forward's per-window selection is allowed (it only sees
   trailing data). Crypto is deliberately excluded from the traded book (a daily
   technical style is unreliable there net of wide CFD costs).
+- **Leverage / risk sizing:** OANDA allows 50:1. Use `--sizing risk` with an
+  ATR-based `--risk-per-trade` and a *decoupled, wider* `--stop-loss` (e.g.
+  3% sizing + 8% hard stop). Keep the hard stop > sizing risk — a stop set *at*
+  the sizing risk chops mean-reversion trades before they revert and roughly
+  halves the Sharpe. Risk rules: ≤8% per trade, keep max drawdown < 30%.
+- **Rebuild the results site** after material changes: `python scripts/build_report.py`
+  (regenerates `docs/`). It uses the leveraged risk-managed config by default.
 - **No long-running service.** This is a library + CLI, not a server. The
   "run" step is executing `scripts/run_backtest.py`; there is nothing to keep
   alive and no port to expose.

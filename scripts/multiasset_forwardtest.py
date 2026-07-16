@@ -37,7 +37,8 @@ _SELECTORS = {
 }
 
 
-def run_class(asset_class, start, end, target_vol, max_leverage, min_is_sharpe, wf):
+def run_class(asset_class, start, end, max_leverage, min_is_sharpe, wf,
+              sizing="risk", risk_per_trade=0.03, stop_loss=0.08, target_vol=0.10):
     """Run a whole asset class; return (portfolio_daily_returns, positions_by_instrument)."""
     meta = forex.ASSET_CLASSES[asset_class]
     ppy, cost_mode, mode = meta["periods_per_year"], meta["cost"], meta["mode"]
@@ -57,9 +58,10 @@ def run_class(asset_class, start, end, target_vol, max_leverage, min_is_sharpe, 
         else:
             cbps = cost_model.oanda_cost_bps(
                 cost_model.normalize_pair(pair), price=float(prices["close"].median()))
-        bt = Backtester(cost_bps=cbps, max_leverage=max_leverage, periods_per_year=ppy)
-        sel = make_selector(backtester=bt, target_vol=target_vol,
-                            max_leverage=max_leverage, min_is_sharpe=min_is_sharpe)
+        stop = stop_loss if sizing == "risk" else None
+        bt = Backtester(cost_bps=cbps, max_leverage=max_leverage, periods_per_year=ppy, stop_loss=stop)
+        sel = make_selector(backtester=bt, target_vol=target_vol, max_leverage=max_leverage,
+                            min_is_sharpe=min_is_sharpe, sizing=sizing, risk_per_trade=risk_per_trade)
         res = wf.run(prices, sel, bt)
         per_ret[cost_model._nonfx_root(pair) if cost_mode == "cfd" else cost_model.normalize_pair(pair)] = res.returns
         per_pos[pair] = res.position
@@ -92,8 +94,11 @@ def main(argv=None) -> int:
     p.add_argument("--end", default="2026-07-16")
     p.add_argument("--oos-start", default=None, help="Report metrics for OOS >= this date only.")
     p.add_argument("--target-vol", type=float, default=0.10)
-    p.add_argument("--max-leverage", type=float, default=3.0)
+    p.add_argument("--max-leverage", type=float, default=50.0)
     p.add_argument("--min-is-sharpe", type=float, default=0.3)
+    p.add_argument("--sizing", default="risk", choices=["vol", "risk"])
+    p.add_argument("--risk-per-trade", type=float, default=0.03)
+    p.add_argument("--stop-loss", type=float, default=0.08)
     p.add_argument("--classes", nargs="*", default=["fx", "commodities"],
                    help="Asset classes to combine (default fx + commodities).")
     p.add_argument("--outdir", default="out")
@@ -108,8 +113,9 @@ def main(argv=None) -> int:
         # Crypto/commodities need history from 2020; FX from 2017 for warmup.
         cstart = "2017-01-01" if ac.startswith("fx") else "2020-01-01"
         start = min(cstart, args.start)
-        port, pos = run_class(ac, start, args.end, args.target_vol,
-                              args.max_leverage, args.min_is_sharpe, wf)
+        port, pos = run_class(ac, start, args.end, args.max_leverage, args.min_is_sharpe, wf,
+                              sizing=args.sizing, risk_per_trade=args.risk_per_trade,
+                              stop_loss=args.stop_loss, target_vol=args.target_vol)
         if port is not None:
             class_ret[ac] = port
             class_pos[ac] = pos

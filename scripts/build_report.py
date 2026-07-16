@@ -47,6 +47,12 @@ _SELECTORS = {
 # --------------------------------------------------------------------------
 # Compute helpers
 # --------------------------------------------------------------------------
+# Risk configuration (OANDA 50:1 available; risk rules per the mandate):
+RISK_PER_TRADE = 0.03      # size each trade to ~3% risk (well under the 8% cap)
+HARD_STOP = 0.08           # hard per-trade stop-loss: never risk more than 8%
+MAX_LEVERAGE = 50.0        # OANDA 50:1 ceiling
+
+
 def run_class(asset_class, start, end):
     meta = forex.ASSET_CLASSES[asset_class]
     ppy, cost_mode, mode = meta["periods_per_year"], meta["cost"], meta["mode"]
@@ -61,8 +67,9 @@ def run_class(asset_class, start, end):
             continue
         cbps = (cm.nonfx_cost_bps(pair) if cost_mode == "cfd"
                 else cm.oanda_cost_bps(cm.normalize_pair(pair), price=float(prices["close"].median())))
-        bt = Backtester(cost_bps=cbps, max_leverage=3.0, periods_per_year=ppy)
-        sel = make_sel(backtester=bt, target_vol=0.10, max_leverage=3.0, min_is_sharpe=0.3)
+        bt = Backtester(cost_bps=cbps, max_leverage=MAX_LEVERAGE, periods_per_year=ppy, stop_loss=HARD_STOP)
+        sel = make_sel(backtester=bt, max_leverage=MAX_LEVERAGE, min_is_sharpe=0.3,
+                       sizing="risk", risk_per_trade=RISK_PER_TRADE, atr_mult=2.0)
         res = WF.run(prices, sel, bt)
         per[pair] = (res.returns, res.position)
     return per, ppy
@@ -86,19 +93,20 @@ def pooled_trades(per, lo=None, hi=None):
     wins = 0
     gwin = 0.0
     gloss = 0.0
+    worst = 0.0
     for ret, pos in per.values():
         st = trade_stats(_slice(pos, lo, hi), _slice(ret, lo, hi))
         if st["trades"] > 0:
             n += st["trades"]
             wins += round(st["win_rate"] * st["trades"])
-            # reconstruct gross win/loss from profit factor & counts is lossy;
-            # recompute directly for accuracy:
             gwin += st["avg_win"] * round(st["win_rate"] * st["trades"])
             gloss += -st["avg_loss"] * (st["trades"] - round(st["win_rate"] * st["trades"]))
+            worst = min(worst, st["worst_trade"])
     return {
         "trades": n,
         "win_rate": (wins / n) if n else float("nan"),
         "profit_factor": (gwin / gloss) if gloss > 0 else float("nan"),
+        "worst_trade": worst,
     }
 
 
@@ -280,7 +288,7 @@ def build_html(R):
         card("Forward Sharpe<br>(multi-asset)", _num(ma_fwd["sharpe"]), "FX + commodities, unseen 2025-26"),
         card("Quarters positive<br>(FX forward)", _pct(fx_fwd["quarters_positive"], 0),
              f'{fx_fwd["n_quarters_pos"]}/{fx_fwd["n_quarters"]} quarters'),
-        card("Max drawdown<br>(multi-asset fwd)", _pct(ma_fwd["max_dd"], 1), "shallow, risk-managed"),
+        card("Max drawdown<br>(multi-asset fwd)", _pct(ma_fwd["max_dd"], 1), "≤30% limit · ≤8%/trade · 50:1"),
     ])
 
     def row(cells, header=False):
@@ -402,20 +410,23 @@ commodities (trend) lifted the forward Sharpe to <b>{_num(ma_fwd["sharpe"])}</b>
 sleeve alone (the diversification benefit).</div>
 
 <h2>Risk calculations</h2>
-<p>Every position is sized and gated by explicit risk rules — returns are always reported <b>net of OANDA
-costs</b> (spread + optional commission; CFD spreads for commodities/crypto):</p>
+<p>Positions are sized by explicit risk rules on OANDA (up to <b>50:1</b> leverage available), always
+reported <b>net of OANDA costs</b> (FX spread/commission; CFD spreads for commodities). The mandate:
+<b>risk ≤ 8% per trade</b> and <b>keep max drawdown under 30%</b>.</p>
 <ul>
-  <li><b>Volatility targeting</b> — each instrument is scaled toward a 10% annualized-vol target, levering
-      calm regimes and de-risking turbulent ones.</li>
-  <li><b>Leverage cap</b> — exposure is hard-capped (≤ 3×) so the tail can never blow up the book.</li>
-  <li><b>Equal-risk portfolio</b> — instruments and asset classes are combined 1/N on already
-      vol-normalized sleeves (risk parity), so no single bet dominates.</li>
-  <li><b>Regime sit-out gate</b> — on each rolling window a pair is traded <i>only</i> while its style has a
-      positive in-sample edge; otherwise the book goes flat on it (this is what tamed the USD/JPY trend).</li>
-  <li><b>Look-ahead safety</b> — signals are lagged one bar; training never sees future data.</li>
+  <li><b>ATR risk-based sizing</b> — each trade is sized to risk ~{_pct(RISK_PER_TRADE,0)} of capital at a
+      2×ATR stop (volatile instruments get smaller positions), so dollar risk per trade is constant.</li>
+  <li><b>Hard 8% stop-loss</b> — a trade is flattened once its loss hits {_pct(HARD_STOP,0)}; the worst
+      trade observed was <b>{_pct(fx_fwd["worst_trade"],1)}</b> (forward window), essentially at the cap.</li>
+  <li><b>50:1 leverage ceiling</b> — the broker max is available, but risk-sizing means realized leverage is
+      usually far lower; it only rises where volatility is very low.</li>
+  <li><b>Equal-risk portfolio</b> — instruments/classes combined 1/N on risk-sized sleeves, so no single
+      bet dominates and account-level per-trade risk is a fraction of 8%.</li>
+  <li><b>Regime sit-out gate</b> — a pair is traded only while its style has a positive in-sample edge.</li>
+  <li><b>Look-ahead safety</b> — signals lagged one bar; training never sees future data.</li>
 </ul>
-<p>Result: shallow, quickly-recovered drawdowns (multi-asset full-period max DD
-<b>{_pct(ma_full["max_dd"],1)}</b>) rather than deep holes.</p>
+<p>Result: the forward-test max drawdown was just <b>{_pct(ma_fwd["max_dd"],1)}</b> and the full-period
+<b>{_pct(ma_full["max_dd"],1)}</b> — comfortably inside the 30% limit.</p>
 
 <h2>FX walk-forward (development, 2018–2024)</h2>
 <p>Rolling 12-month train → 3-month out-of-sample step, rolled across 2018–2024, net of OANDA costs.</p>

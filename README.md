@@ -60,6 +60,10 @@ python scripts/forex_walkforward.py --asset-class commodities --end 2026-07-16 -
 
 # Diversified multi-asset book (FX mean-reversion + commodities trend)
 python scripts/multiasset_forwardtest.py --end 2026-07-16 --oos-start 2025-01-01
+
+# Leveraged, risk-managed (OANDA 50:1): risk <=8%/trade via ATR sizing + hard stop
+python scripts/forex_walkforward.py --asset-class fx --start 2017-01-01 --end 2026-07-16 \
+    --sizing risk --risk-per-trade 0.03 --stop-loss 0.08 --max-leverage 50 --oos-start 2025-01-01
 ```
 
 Available strategy keys: `buy_and_hold`, `sma`, `momentum`, `mean_reversion`,
