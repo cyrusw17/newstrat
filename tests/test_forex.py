@@ -68,3 +68,26 @@ def test_fx_walkforward_smoke():
     assert len(res.windows) >= 4
     assert np.isfinite(res.metrics["sharpe"])
     assert res.position.abs().max() <= 3.0 + 1e-9
+
+
+def test_trend_and_adaptive_selectors_run():
+    prices = _prices()
+    bt = Backtester(cost_bps=1.0, max_leverage=3.0)
+    for sel in (
+        forex.make_trend_selector(bt, min_is_sharpe=0.0),
+        forex.make_adaptive_selector(bt, min_is_sharpe=0.0),
+    ):
+        strat = sel(prices)
+        sig = strat.generate_signals(prices)
+        assert len(sig) == len(prices)
+
+
+def test_asset_classes_metadata_wellformed():
+    for name, meta in forex.ASSET_CLASSES.items():
+        assert meta["pairs"] and isinstance(meta["pairs"], list)
+        assert meta["periods_per_year"] in (252, 365)
+        assert meta["cost"] in ("oanda_fx", "cfd")
+        assert meta["mode"] in ("meanrev_gated", "trend_gated", "adaptive")
+    # Crypto trades 365 days/year and uses a trend style.
+    assert forex.ASSET_CLASSES["crypto"]["periods_per_year"] == 365
+    assert forex.ASSET_CLASSES["crypto"]["mode"] == "trend_gated"

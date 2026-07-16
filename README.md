@@ -51,6 +51,15 @@ python scripts/confluence_analysis.py --symbol SPY --source auto --start 2005-01
 # Forex walk-forward on OANDA (rolling train, 3-month OOS steps, 2018->2024)
 python scripts/forex_walkforward.py --start 2017-01-01 --end 2024-12-31 \
     --universe extended --account spread_only --target-vol 0.10 --max-leverage 3.0
+
+# Pure forward test on unseen 2025-2026 (walk-forward trains on trailing data only)
+python scripts/forex_walkforward.py --start 2017-01-01 --end 2026-07-16 --oos-start 2025-01-01
+
+# Other asset classes with the matched style (FX->mean-rev, commodities/crypto->trend)
+python scripts/forex_walkforward.py --asset-class commodities --end 2026-07-16 --oos-start 2025-01-01
+
+# Diversified multi-asset book (FX mean-reversion + commodities trend)
+python scripts/multiasset_forwardtest.py --end 2026-07-16 --oos-start 2025-01-01
 ```
 
 Available strategy keys: `buy_and_hold`, `sma`, `momentum`, `mean_reversion`,
@@ -86,9 +95,10 @@ newstrat/
   forex.py       FX universe, strategy pool, adaptive selectors
   plotting.py    equity-curve / heatmap charts (headless matplotlib)
 scripts/
-  run_backtest.py         CLI entry point
-  confluence_analysis.py  strategy correlations + combined-strategy study
-  forex_walkforward.py    OANDA FX walk-forward research driver
+  run_backtest.py           CLI entry point
+  confluence_analysis.py    strategy correlations + combined-strategy study
+  forex_walkforward.py      OANDA walk-forward driver (FX / commodities / crypto)
+  multiasset_forwardtest.py combined multi-asset walk-forward forward test
 research/
   strategies.md               deep research on quant strategies
   high_yield_confluence.md    high-yield strategies & how they combine

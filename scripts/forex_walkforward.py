@@ -61,11 +61,11 @@ def main(argv=None) -> int:
     p.add_argument("--max-leverage", type=float, default=3.0)
     p.add_argument("--top-k", type=int, default=5)
     p.add_argument("--min-sharpe", type=float, default=0.3)
-    p.add_argument("--mode", default="meanrev_gated",
+    p.add_argument("--mode", default=None,
                    choices=["topk", "style_balanced", "style_sharpe", "style_pick",
                             "regime", "dual_regime", "meanrev_tf", "meanrev_range",
-                            "meanrev_gated", "trend_only", "meanrev_only"],
-                   help="Selection method for each walk-forward window.")
+                            "meanrev_gated", "trend_gated", "adaptive", "trend_only", "meanrev_only"],
+                   help="Selection method (default: per asset-class, else meanrev_gated).")
     p.add_argument("--min-is-sharpe", type=float, default=0.3, help="Sit out a pair-window below this in-sample Sharpe.")
     p.add_argument("--er-threshold", type=float, default=0.35, help="ER split between range/trend (dual_regime).")
     p.add_argument("--er-window", type=int, default=20, help="Efficiency-ratio lookback (meanrev_range).")
@@ -76,13 +76,33 @@ def main(argv=None) -> int:
     p.add_argument("--tf-window", type=int, default=100, help="Trend-filter lookback (meanrev_tf).")
     p.add_argument("--pairs", nargs="*", default=None, help="Override the pair list.")
     p.add_argument("--universe", default="extended", choices=["majors", "extended", "all"],
-                   help="majors (7 USD pairs), extended (majors + EURGBP,EURJPY), or all (+GBPJPY).")
+                   help="FX universe: majors, extended (majors + EURGBP,EURJPY), or all (+GBPJPY).")
+    p.add_argument("--asset-class", default=None,
+                   choices=["fx", "fx_majors", "commodities", "crypto"],
+                   help="Run a whole asset class (sets pairs, annualization, and cost model). "
+                        "Overrides --universe. Same strategy/method for all classes.")
     p.add_argument("--outdir", default="out")
+    p.add_argument("--oos-start", default=None,
+                   help="Report portfolio metrics only for OOS dates >= this (e.g. 2025-01-01 "
+                        "to isolate a pure forward test). Training is unaffected.")
     args = p.parse_args(argv)
 
     os.makedirs(args.outdir, exist_ok=True)
     _universe = {"majors": forex.MAJOR_PAIRS, "extended": forex.EXTENDED_PAIRS, "all": forex.ALL_PAIRS}
-    pairs = args.pairs or _universe[args.universe]
+    if args.asset_class:
+        meta = forex.ASSET_CLASSES[args.asset_class]
+        pairs = args.pairs or meta["pairs"]
+        periods_per_year = meta["periods_per_year"]
+        cost_mode = meta["cost"]
+        mode = args.mode or meta["mode"]
+    else:
+        pairs = args.pairs or _universe[args.universe]
+        periods_per_year = 252
+        cost_mode = "oanda_fx"
+        mode = args.mode or "meanrev_gated"
+    args.mode = mode
+    print(f"Asset class: {args.asset_class or 'fx'} | {len(pairs)} instruments | "
+          f"{periods_per_year} periods/yr | cost={cost_mode} | mode={mode}")
 
     wf = WalkForward(
         test_months=args.test_months,
@@ -96,7 +116,10 @@ def main(argv=None) -> int:
     pair_rows = []
 
     for pair in pairs:
-        norm = cost_model.normalize_pair(pair)
+        if cost_mode == "cfd":
+            norm = cost_model._nonfx_root(pair)
+        else:
+            norm = cost_model.normalize_pair(pair)
         try:
             prices = forex.load_fx(pair, start=args.start, end=args.end, source=args.source)
         except Exception as exc:  # noqa: BLE001
@@ -106,9 +129,12 @@ def main(argv=None) -> int:
             print(f"  ! skip {pair}: only {len(prices)} bars")
             continue
 
-        med_price = float(prices["close"].median())
-        cbps = cost_model.oanda_cost_bps(norm, price=med_price, account=args.account)
-        bt = Backtester(cost_bps=cbps, max_leverage=args.max_leverage)
+        if cost_mode == "cfd":
+            cbps = cost_model.nonfx_cost_bps(pair, account=args.account)
+        else:
+            med_price = float(prices["close"].median())
+            cbps = cost_model.oanda_cost_bps(norm, price=med_price, account=args.account)
+        bt = Backtester(cost_bps=cbps, max_leverage=args.max_leverage, periods_per_year=periods_per_year)
 
         if args.mode == "topk":
             selector = forex.make_confluence_selector(
@@ -139,6 +165,16 @@ def main(argv=None) -> int:
                 backtester=bt, target_vol=args.target_vol, max_leverage=args.max_leverage,
                 min_is_sharpe=args.min_is_sharpe, er_window=args.er_window,
                 er_max=(args.er_max if args.er_max < 0.999 else None),
+            )
+        elif args.mode == "adaptive":
+            selector = forex.make_adaptive_selector(
+                backtester=bt, target_vol=args.target_vol, max_leverage=args.max_leverage,
+                min_is_sharpe=args.min_is_sharpe,
+            )
+        elif args.mode == "trend_gated":
+            selector = forex.make_trend_selector(
+                backtester=bt, target_vol=args.target_vol, max_leverage=args.max_leverage,
+                min_is_sharpe=args.min_is_sharpe,
             )
         else:
             styles = {
@@ -179,13 +215,19 @@ def main(argv=None) -> int:
 
     # --- Portfolio: equal-risk (1/N) blend across pairs -------------------
     ret_df = pd.DataFrame(per_pair_returns).sort_index()
+    positions_for_trades = per_pair_positions
+    if args.oos_start:
+        cut = pd.to_datetime(args.oos_start)
+        ret_df = ret_df[ret_df.index >= cut]
+        positions_for_trades = {k: v[v.index >= cut] for k, v in per_pair_positions.items()}
+        print(f"\n[forward test] reporting portfolio metrics for OOS >= {cut.date()} only.")
     port_ret = ret_df.mean(axis=1).dropna()          # 1/N portfolio
     port_equity = (1.0 + port_ret).cumprod()
-    port_metrics = performance_metrics(port_ret, port_equity)
+    port_metrics = performance_metrics(port_ret, port_equity, periods_per_year=periods_per_year)
 
     # Total trades/month across all pairs.
     monthly = None
-    for norm, pos in per_pair_positions.items():
+    for norm, pos in positions_for_trades.items():
         tpm = _trades_per_month(pos)
         monthly = tpm if monthly is None else monthly.add(tpm, fill_value=0)
     monthly = monthly.dropna()

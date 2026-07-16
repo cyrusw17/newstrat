@@ -31,3 +31,12 @@ def test_core_account_differs_from_spread_only():
 def test_unknown_account_raises():
     with pytest.raises(ValueError):
         costs.oanda_cost_bps("EURUSD", account="bogus")
+
+
+def test_nonfx_root_and_cost():
+    assert costs._nonfx_root("GC=F") == "GC"
+    assert costs._nonfx_root("BTC-USD") == "BTC"
+    # Crypto CFD spreads are much wider than gold.
+    assert costs.nonfx_cost_bps("BTC-USD") > costs.nonfx_cost_bps("GC=F")
+    # Unknown symbol falls back to a wide default.
+    assert costs.nonfx_cost_bps("ZZZ=F") == 5.0

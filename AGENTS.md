@@ -14,11 +14,17 @@ research.
   - Tests: `pytest -q`
   - Backtest CLI: `python scripts/run_backtest.py --help`
   - Confluence study: `python scripts/confluence_analysis.py --help`
-  - FX walk-forward on OANDA: `python scripts/forex_walkforward.py --help`
-    (train-from-2020, 3-month OOS steps; `--mode` selects the strategy logic,
-    default `meanrev_gated` with a rolling window — see
-    `research/forex_oanda_walkforward.md`).
-  - These are documented in `README.md` / research docs; don't duplicate options here.
+  - Walk-forward on OANDA: `python scripts/forex_walkforward.py --help`
+    (rolling train, 3-month OOS steps). `--asset-class {fx,commodities,crypto}`
+    sets the universe, annualization (crypto=365d), cost model, and matched
+    style (FX->mean-reversion, commodities/crypto->trend). `--oos-start`
+    isolates a **pure forward test** (training still uses trailing data only).
+  - Multi-asset forward test: `python scripts/multiasset_forwardtest.py --help`.
+  - See `research/forex_oanda_walkforward.md`; don't duplicate options here.
+- **Forward-testing discipline:** never tune parameters on the `--oos-start`
+  window; the walk-forward's per-window selection is allowed (it only sees
+  trailing data). Crypto is deliberately excluded from the traded book (a daily
+  technical style is unreliable there net of wide CFD costs).
 - **No long-running service.** This is a library + CLI, not a server. The
   "run" step is executing `scripts/run_backtest.py`; there is nothing to keep
   alive and no port to expose.

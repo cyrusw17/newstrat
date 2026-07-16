@@ -53,6 +53,22 @@ EXTENDED_PAIRS = MAJOR_PAIRS + ["EURGBP=X", "EURJPY=X"]
 #: Everything, including the volatile GBP/JPY cross.
 ALL_PAIRS = MAJOR_PAIRS + ["EURGBP=X", "EURJPY=X", "GBPJPY=X"]
 
+#: Liquid commodity futures (Yahoo symbols). Trade on a ~252-day calendar.
+COMMODITIES = ["GC=F", "SI=F", "CL=F", "HG=F", "NG=F"]
+
+#: Liquid crypto (Yahoo symbols). Trade 365 days/year.
+CRYPTO = ["BTC-USD", "ETH-USD", "SOL-USD", "XRP-USD", "LTC-USD"]
+
+#: Per-asset-class metadata: instruments, annualization, cost model, and the
+#: style that matches the asset class (FX mean-reverts; crypto/commodities
+#: trend). ``mode`` is the recommended default selector for that class.
+ASSET_CLASSES = {
+    "fx":          {"pairs": EXTENDED_PAIRS, "periods_per_year": 252, "cost": "oanda_fx", "mode": "meanrev_gated"},
+    "fx_majors":   {"pairs": MAJOR_PAIRS,    "periods_per_year": 252, "cost": "oanda_fx", "mode": "meanrev_gated"},
+    "commodities": {"pairs": COMMODITIES,    "periods_per_year": 252, "cost": "cfd",      "mode": "trend_gated"},
+    "crypto":      {"pairs": CRYPTO,         "periods_per_year": 365, "cost": "cfd",      "mode": "trend_gated"},
+}
+
 
 def load_fx(pair: str, start: str, end: str | None = None, source: str = "auto") -> pd.DataFrame:
     """Load daily OHLCV for an FX pair (thin wrapper over :func:`load_prices`)."""
@@ -410,6 +426,87 @@ def make_meanrev_selector(
         return VolatilityTarget(
             core, target_vol=target_vol, max_leverage=max_leverage,
             name=f"VT-MeanRev@{target_vol:.0%}",
+        )
+
+    return select_fn
+
+
+def make_trend_selector(
+    backtester: Backtester,
+    target_vol: float = 0.10,
+    max_leverage: float = 3.0,
+    min_is_sharpe: float = 0.3,
+    top_k: int = 4,
+) -> Callable[[pd.DataFrame], Strategy]:
+    """Trend-following counterpart of :func:`make_meanrev_selector`.
+
+    Blends the best in-sample **trend** members (inverse-vol) with the same
+    per-window sit-out gate, then volatility-targets. This is the right style
+    for trending asset classes (crypto, many commodities), where fading moves
+    (mean reversion) is a losing game.
+    """
+
+    def select_fn(train: pd.DataFrame) -> Strategy:
+        scored = _score_pool(_trend_pool(), backtester, train)
+        scored.sort(key=lambda x: x[0], reverse=True)
+        if not scored or scored[0][0] < min_is_sharpe:
+            return Flat(name="Flat (no in-sample trend edge)")
+        chosen = [t for t in scored if t[0] > 0][:top_k] or scored[:1]
+        blend = _inv_vol_blend(chosen, name="trend-blend")
+        return VolatilityTarget(
+            blend, target_vol=target_vol, max_leverage=max_leverage,
+            name=f"VT-Trend@{target_vol:.0%}",
+        )
+
+    return select_fn
+
+
+def make_adaptive_selector(
+    backtester: Backtester,
+    target_vol: float = 0.10,
+    max_leverage: float = 3.0,
+    min_is_sharpe: float = 0.3,
+    top_k: int = 4,
+) -> Callable[[pd.DataFrame], Strategy]:
+    """Asset-class-agnostic adaptive confluence selector.
+
+    For each training window it scores **both** a trend pool and a
+    mean-reversion pool, then allocates to whichever style(s) actually have an
+    in-sample edge, weighting the two sleeves by their best in-sample Sharpe:
+
+    * On mean-reverting markets (FX) it loads up on the mean-reversion sleeve.
+    * On trending markets (crypto, many commodities) it loads up on the trend
+      sleeve.
+    * If **neither** style clears ``min_is_sharpe`` it goes flat.
+
+    This is the same "trade your edge, sit out when it's gone" logic as the FX
+    selector, generalized so a single design works across asset classes. Only
+    trailing training data is ever used, so it is safe for forward testing.
+    """
+
+    def _sleeve(pool):
+        scored = _score_pool(pool, backtester, _sleeve.train)
+        scored.sort(key=lambda x: x[0], reverse=True)
+        if not scored or scored[0][0] < min_is_sharpe:
+            return None, 0.0
+        chosen = [t for t in scored if t[0] > 0][:top_k] or scored[:1]
+        return _inv_vol_blend(chosen, name="blend"), float(scored[0][0])
+
+    def select_fn(train: pd.DataFrame) -> Strategy:
+        _sleeve.train = train
+        sleeves, weights = [], []
+        for pool_fn in (_trend_pool, _mean_reversion_pool):
+            blend, score = _sleeve(pool_fn())
+            if blend is not None:
+                sleeves.append(blend)
+                weights.append(score)
+        if not sleeves:
+            return Flat(name="Flat (no in-sample edge)")
+        w = np.array(weights) / sum(weights)
+        combo = EnsembleAverage(sleeves, weights=w, name=f"Adaptive[{len(sleeves)} style]")
+        return VolatilityTarget(
+            combo, target_vol=target_vol, max_leverage=max_leverage,
+            name=f"VT-Adaptive@{target_vol:.0%}",
         )
 
     return select_fn

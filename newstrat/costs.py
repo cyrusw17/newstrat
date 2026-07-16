@@ -47,6 +47,48 @@ _REFERENCE_PRICE = {
 # 50 / 1_000_000 = 5e-5 of notional = 0.5 bps per side.
 CORE_COMMISSION_BPS_PER_SIDE = 0.5
 
+# Typical **half-spread per side, in bps** for non-FX CFDs (commodities and
+# crypto). These are deliberately conservative (retail-wide) so backtests do not
+# flatter costs — crypto in particular carries a heavy spread that punishes
+# high-turnover mean reversion. Keyed by the root symbol (see ``_nonfx_root``).
+NONFX_HALF_SPREAD_BPS = {
+    # Commodities (futures / CFDs)
+    "GC": 0.5,   # gold
+    "SI": 2.0,   # silver
+    "CL": 2.5,   # WTI crude
+    "BZ": 2.5,   # Brent crude
+    "HG": 3.0,   # copper
+    "NG": 5.0,   # natural gas
+    "PL": 2.5,   # platinum
+    # Crypto (CFDs) - wide spreads
+    "BTC": 8.0,
+    "ETH": 12.0,
+    "SOL": 20.0,
+    "XRP": 20.0,
+    "LTC": 20.0,
+    "DOGE": 25.0,
+}
+
+
+def _nonfx_root(symbol: str) -> str:
+    """Root symbol for a commodity/crypto ticker: 'GC=F'->'GC', 'BTC-USD'->'BTC'."""
+    s = symbol.upper().strip()
+    if s.endswith("=F"):
+        s = s[:-2]
+    if s.endswith("-USD"):
+        s = s[:-4]
+    return s
+
+
+def nonfx_cost_bps(symbol: str, account: str = "spread_only") -> float:
+    """Per-side transaction cost (bps) for a commodity/crypto CFD.
+
+    Unlike FX these are quoted directly as a half-spread in bps (no pip
+    conversion). Falls back to a wide 5 bps for unknown symbols. ``account`` is
+    accepted for API symmetry; CFDs here are modelled as spread-only.
+    """
+    return NONFX_HALF_SPREAD_BPS.get(_nonfx_root(symbol), 5.0)
+
 
 def normalize_pair(symbol: str) -> str:
     """Normalize a ticker like ``'EURUSD=X'`` or ``'eur/usd'`` to ``'EURUSD'``."""
