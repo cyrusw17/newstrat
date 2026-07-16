@@ -1,0 +1,37 @@
+# AGENTS.md
+
+`newstrat` is a Python quantitative-trading strategy research toolkit. See
+`README.md` for the full overview and `research/strategies.md` for strategy
+research.
+
+## Cursor Cloud specific instructions
+
+- **Runtime & deps:** Python 3.12. The update script creates a `.venv` and
+  installs `requirements.txt`. Always activate it first: `source .venv/bin/activate`.
+  Building a `.venv` requires the system package `python3.12-venv` (already
+  present on the base image; installed via apt if missing during setup).
+- **Standard commands** (run inside the venv):
+  - Tests: `pytest -q`
+  - Backtest CLI: `python scripts/run_backtest.py --help`
+  - These are documented in `README.md`; don't duplicate options here.
+- **No long-running service.** This is a library + CLI, not a server. The
+  "run" step is executing `scripts/run_backtest.py`; there is nothing to keep
+  alive and no port to expose.
+- **Market data is network-dependent and flaky — this is expected:**
+  - `--source auto` tries Yahoo (`yfinance`), then Stooq, then a deterministic
+    synthetic generator, so it never hard-fails on a network issue.
+  - Stooq's plain CSV endpoint often returns a JavaScript proof-of-work
+    challenge (HTML, not CSV) to non-browser clients; the loader detects this
+    and falls back. Do not treat a Stooq failure as a bug.
+  - Yahoo can rate-limit (HTTP 429) intermittently.
+  - For **reproducible / offline** work (CI, tests, demos), use
+    `--source synthetic` (seeded GBM) — tests rely on this and must never need
+    the network.
+- **Tickers differ by source:** Yahoo uses bare symbols (`SPY`, `AAPL`); Stooq
+  uses lowercase market-suffixed symbols (`spy.us`).
+- **Plots are headless:** `newstrat/plotting.py` forces the matplotlib `Agg`
+  backend, so `--plot out/foo.png` works without a display. `out/` and `*.png`
+  are gitignored.
+- **No look-ahead by construction:** the backtester lags positions by one bar
+  (`shift(1)`). When adding indicators/strategies, keep them causal (only use
+  data up to the current bar) or you will silently introduce look-ahead bias.
